@@ -228,6 +228,7 @@ public partial class CurrentHint : ComponentBase<CurrentHintSettings>
                             context.Scene, courseHint, changes, snapshot =>
                             {
                                 if (generation != Interlocked.Read(ref _refreshGeneration)) return;
+                                if (string.IsNullOrWhiteSpace(snapshot)) return;
                                 Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                                 {
                                     if (generation == Interlocked.Read(ref _refreshGeneration))

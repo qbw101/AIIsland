@@ -32,6 +32,9 @@
         <Style Selector="Border.toast.error">
             <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorCriticalBrush}"/>
         </Style>
+        <Style Selector="Border.toast.warning">
+            <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorCautionBrush}"/>
+        </Style>
         <Style Selector="TextBlock.toast-icon">
             <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
             <Setter Property="FontSize" Value="16"/>
@@ -45,6 +48,9 @@
         <Style Selector="TextBlock.toast-icon.error">
             <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}"/>
         </Style>
+        <Style Selector="TextBlock.toast-icon.warning">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}"/>
+        </Style>
         <Style Selector="TextBlock.toast-text">
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="LineHeight" Value="19"/>
@@ -54,9 +60,15 @@
 
     <Border x:Name="ToastRoot" Classes="toast" IsVisible="False" Cursor="Hand"
             PointerPressed="OnToastPointerPressed">
-        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-            <TextBlock x:Name="ToastIcon" Classes="toast-icon" Text="&#xE946;"/>
-            <TextBlock x:Name="ToastText" Grid.Column="1" Classes="toast-text" TextWrapping="Wrap"/>
-        </Grid>
+        <DockPanel>
+            <TextBlock x:Name="ToastIcon" DockPanel.Dock="Left" Classes="toast-icon" Text="&#xE946;" Margin="0,1,10,0"/>
+            <Button x:Name="ToastDismiss" DockPanel.Dock="Right" Content="×" IsVisible="False"
+                    VerticalAlignment="Top" Margin="8,0,0,0" Padding="8,2" MinWidth="28"
+                    AutomationProperties.Name="关闭提示" Click="OnToastDismiss"/>
+            <StackPanel Spacing="6">
+                <TextBlock x:Name="ToastText" Classes="toast-text" TextWrapping="Wrap"/>
+                <Button x:Name="ToastAction" IsVisible="False" HorizontalAlignment="Left" Click="OnToastAction"/>
+            </StackPanel>
+        </DockPanel>
     </Border>
 </UserControl>

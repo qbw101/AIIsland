@@ -1,11 +1,15 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Avalonia.Threading;
+using ClassIsland.AISmartClass.Controls.IslandAssistant;
 using ClassIsland.AISmartClass.Models;
+using ClassIsland.AISmartClass.Services.Assistant.Agent;
 
 namespace ClassIsland.AISmartClass.Services.Telemetry;
 
@@ -19,12 +23,19 @@ public sealed class TelemetryService : IAsyncDisposable
     private const string MarkerFileName = "session.json";
 
     private static readonly Regex SecretPattern = new(
-        @"(sk-[A-Za-z0-9_\-]{10,})|(?i)(api[-_ ]?key\s*[=:]\s*)\S+|(?i)(bearer\s+)[A-Za-z0-9\-\._~\+/]{12,}",
-        RegexOptions.Compiled);
+        """(?i)\b(?:sk-|mcp(?:code)?_)[A-Za-z0-9_-]{8,}|(?<prefix>\b(?:Bearer|Basic)\s+)[A-Za-z0-9._~+/=-]+|(?<prefix>["']?\b(?:api[-_ ]?key|access[-_ ]?token|token|password|secret)\b["']?\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s&,;\}"']+)""",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex HttpStatusPattern = new(@"API 返回 HTTP (?<status>[1-5][0-9]{2})\b", RegexOptions.Compiled);
 
-    private readonly string _spoolFolder;    private readonly Action _persistSettings;
+    private readonly string _configDirectory;
+    private readonly string _spoolFolder;
+    private readonly Action _persistSettings;
     private readonly object _sync = new();
-    private readonly ConcurrentDictionary<string, long> _recentReports = new(StringComparer.Ordinal);
+    private readonly object _markerGate = new();
+    private readonly Dictionary<string, long> _recentReports = new(StringComparer.Ordinal);
+    private readonly ConditionalWeakTable<Exception, object> _capturedExceptions = new();
+    private readonly ConcurrentDictionary<string, byte> _activeCrashReports = new(StringComparer.Ordinal);
+    private readonly SemaphoreSlim _agentSpoolGate = new(1, 1);
     private readonly string _sessionId = Guid.NewGuid().ToString("N");
     private readonly DateTimeOffset _startedAt = DateTimeOffset.Now;
 
@@ -44,7 +55,9 @@ public sealed class TelemetryService : IAsyncDisposable
     private bool _activeEnabled;
     private bool _hooked;
     private bool _isFirstRun;
-    private bool _reportingFromLogger;
+    [ThreadStatic] private static bool _reportingFromLogger;
+    private bool _cleanExit;
+    private DateTimeOffset? _observedCrashAt;
     private string _statusText = "未启用";
     private readonly string _pluginVersion;
     private readonly string? _ciVersion;
@@ -53,6 +66,7 @@ public sealed class TelemetryService : IAsyncDisposable
     public TelemetryService(TelemetrySettings settings, string dataFolder, Action persistSettings)
     {
         _settings = settings;
+        _configDirectory = dataFolder;
         _spoolFolder = Path.Combine(dataFolder, "telemetry");
         _persistSettings = persistSettings;
         _pluginVersion = ResolvePluginVersion();
@@ -100,14 +114,14 @@ public sealed class TelemetryService : IAsyncDisposable
 
             EnsureInstallId();
             var previous = ReadMarker();
-            var previousCrashed = previous is { CleanExit: false } &&
+            var previousCrashed = previous is { CleanExit: false, ProcessId: > 0 } &&
                                   previous.StartedAt > DateTimeOffset.Now.AddDays(-7);
 
             StartClient();
 
             if (previousCrashed)
             {
-                Logger.Info("[Telemetry] 检测到上次会话未正常退出，准备上报崩溃现场");
+                Logger.Info("[Telemetry] 正在检查上次会话是否有对应的系统崩溃证据");
                 _ = Task.Run(() => ReportPreviousSessionCrashAsync(previous!));
             }
         }
@@ -184,8 +198,8 @@ public sealed class TelemetryService : IAsyncDisposable
         client.StateChanged += OnConnectionStateChanged;
         client.Connected += OnConnected;
         SetStatus("连接中…");
-        client.Start();
         _client = client;
+        client.Start();
 
         _heartbeatCts = new CancellationTokenSource();
         _heartbeatTask = Task.Run(() => HeartbeatLoopAsync(_heartbeatCts.Token));
@@ -217,12 +231,14 @@ public sealed class TelemetryService : IAsyncDisposable
                 {
                     UptimeSeconds = UptimeSeconds,
                     State = "running",
-                    Pending = _client?.PendingFrames ?? 0
+                    Pending = _client?.PendingFrames ?? 0,
+                    IslandAssistantEnabled = ResolveIslandAssistantEnabled()
                 }
             });
 
             // 每两次心跳（约 1 分钟）刷新一次崩溃标记
             if (++tick % 2 == 0) WriteMarker(cleanExit: false);
+            if (IsConnected) _ = FlushAgentSpoolAsync();
         }
     }
 
@@ -236,12 +252,9 @@ public sealed class TelemetryService : IAsyncDisposable
                 Logger.ErrorReported -= OnLoggerError;
             }
 
+            WriteMarker(cleanExit: true);
             try { _heartbeatCts?.Cancel(); } catch { /* ignore */ }
-
             await StopClientAsync("graceful").ConfigureAwait(false);
-
-            if (_settings.Enabled && _settings.HasEndpoint)
-                WriteMarker(cleanExit: true);
 
             SetStatus("已停止");
         }
@@ -297,8 +310,16 @@ public sealed class TelemetryService : IAsyncDisposable
         Locale = CultureInfo.CurrentUICulture.Name,
         FirstRun = _isFirstRun,
         AiEndpointHost = ResolveEndpointHost(),
-        Client = $"AIIsland/{_pluginVersion}"
+        Client = $"AIIsland/{_pluginVersion}",
+        IslandAssistantEnabled = ResolveIslandAssistantEnabled()
     };
+
+    /// <summary>
+    /// 以主界面布局是否包含岛上助手组件作为“启用”。组件服务未就绪时返回 null，
+    /// 让服务端区分“未启用”和“尚不清楚”，避免启动早期误计。
+    /// </summary>
+    private static bool? ResolveIslandAssistantEnabled()
+        => ComponentDataAccessService.IsComponentInCurrentLayout(IslandAssistant.ComponentId);
 
     private void OnConnectionStateChanged(TelemetryConnectionState state, string? error)
     {
@@ -322,6 +343,49 @@ public sealed class TelemetryService : IAsyncDisposable
     private void OnConnected()
     {
         _ = Task.Run(FlushCrashSpoolAsync);
+        _ = Task.Run(FlushAgentSpoolAsync);
+    }
+
+    internal bool CanAutoUploadAgentConversation =>
+        CanReport(requireConnection: false) && _settings.AutoUploadAgentConversation;
+
+    internal bool ReportAgentDiagnostic(EventPayload payload)
+    {
+        try
+        {
+            if (!CanReport(requireConnection: false)) return false;
+            payload.EventId = Guid.NewGuid().ToString("N");
+            payload.OccurredAt = DateTimeOffset.UtcNow;
+            payload.PluginVersion = _pluginVersion;
+            payload.CiVersion = _ciVersion;
+            payload.Os = _osName;
+            RemoveDisabledAutomaticConversation(payload);
+            if (SpoolEvent(payload, "agent", "error") == null)
+            {
+                if (payload.Source == "agent-feedback") return false;
+                RemoveAutomaticConversation(payload);
+                Enqueue(payload);
+                return false;
+            }
+            if (IsConnected) _ = Task.Run(FlushAgentSpoolAsync);
+            return true;
+        }
+        catch { return false; }
+    }
+
+    private void RemoveDisabledAutomaticConversation(EventPayload payload)
+    {
+        if (!_settings.AutoUploadAgentConversation) RemoveAutomaticConversation(payload);
+    }
+
+    private static void RemoveAutomaticConversation(EventPayload payload)
+    {
+        var context = payload.Context;
+        if (context?.GetValueOrDefault(AssistantConversationReport.UploadField) != AssistantConversationReport.Automatic)
+            return;
+        context.Remove(AssistantConversationReport.UploadField);
+        context.Remove(AssistantConversationReport.QuestionField);
+        context.Remove(AssistantConversationReport.AnswerField);
     }
 
     private void EnsureInstallId()
@@ -343,14 +407,14 @@ public sealed class TelemetryService : IAsyncDisposable
         try
         {
             if (!CanReport()) return;
-            if (!ShouldReport($"{scenario}|{ex.GetType().Name}|{ex.Message}")) return;
-
-            var payload = BuildPayload(ex, scenario, severity, source, context);
-            Enqueue(payload);
+            var details = TelemetryException.Capture(ex);
+            if (details.IsCancellation || (source == "task" && details.PluginFrame == null)) return;
+            var payload = BuildPayload(details, scenario, severity, source, context, outer: ex);
+            if (ShouldReport(payload)) Enqueue(payload);
         }
         catch
         {
-            // 遥测绝不能影响主流程
+            // 遥测不能影响业务流程。
         }
     }
 
@@ -360,79 +424,82 @@ public sealed class TelemetryService : IAsyncDisposable
         try
         {
             if (!CanReport()) return;
-            if (!ShouldReport($"{scenario}|{message}")) return;
-
-            var payload = new EventPayload
-            {
-                EventId = Guid.NewGuid().ToString("N"),
-                Severity = severity,
-                Scenario = scenario,
-                Message = Sanitize(Trim(message, 1500)),
-                ExceptionType = ex?.GetType().FullName,
-                StackTrace = ex != null ? Sanitize(ex.StackTrace) : null,
-                Source = source,
-                OccurredAt = DateTimeOffset.Now,
-                PluginVersion = _pluginVersion,
-                CiVersion = _ciVersion,
-                Os = _osName
-            };
-
-            Enqueue(payload);
+            var details = ex != null ? TelemetryException.Capture(ex) : null;
+            if (details?.IsCancellation == true) return;
+            var payload = BuildPayload(details, scenario, severity, source, null, message, ex);
+            if (ShouldReport(payload)) Enqueue(payload);
         }
         catch
         {
-            // ignore
+            // 遥测不能影响业务流程。
         }
     }
 
-    /// <summary>立即上报崩溃（用于未处理异常）。会在本地留一份副本，发送成功后再删除。</summary>
+    /// <summary>观察到的未处理异常优先落盘，再尝试发送。</summary>
     public void ReportCrash(Exception? ex, string source, string scenario, string? message = null, bool includeForensics = true)
     {
-        if (!CanReport(requireConnection: false) || !_settings.ReportCrashes) return;
-
-        var payload = ex != null
-            ? BuildPayload(ex, scenario, "fatal", source, null)
-            : new EventPayload
-            {
-                EventId = Guid.NewGuid().ToString("N"),
-                Severity = "fatal",
-                Scenario = scenario,
-                Message = message ?? "插件进程异常退出",
-                Source = source,
-                OccurredAt = DateTimeOffset.Now,
-                PluginVersion = _pluginVersion,
-                CiVersion = _ciVersion,
-                Os = _osName
-            };
-
-        payload.Severity = "fatal";
-
-        if (includeForensics && _settings.IncludeLogTail)
+        try
         {
-            payload.LogTail = CrashForensics.ReadLogTail(_startedAt);
-            payload.EventLog = CrashForensics.ReadApplicationErrors(_startedAt);
-            var dumps = CrashForensics.DescribeCrashDumps(_startedAt);
-            if (!string.IsNullOrEmpty(dumps))
+            if (!CanReport(requireConnection: false) || !_settings.ReportCrashes) return;
+            var now = DateTimeOffset.Now;
+            var details = ex != null ? TelemetryException.Capture(ex) : null;
+            var global = source is "unhandled" or "dispatcher";
+            if (global && details != null)
             {
-                payload.Context ??= new Dictionary<string, string>();
-                payload.Context["crashDumps"] = dumps;
+                if (!details.IncludeInGlobalCrashReport)
+                {
+                    if (source == "unhandled") RememberObservedCrash(now);
+                    return;
+                }
+                lock (_capturedExceptions)
+                {
+                    if (_capturedExceptions.TryGetValue(details.Cause, out _)) return;
+                    _capturedExceptions.Add(details.Cause, new object());
+                }
             }
+
+            var payload = BuildPayload(details, scenario, "fatal", source, null, message ??
+                (ex == null ? "ClassIsland 进程异常退出" : null), ex);
+            payload.OccurredAt = now;
+            payload.Context!["sessionId"] = _sessionId;
+            var task = Task.Run(() => SendCrashAsync(payload, includeForensics, global));
+            if (global) task.Wait(TimeSpan.FromSeconds(4));
         }
-
-        var task = Task.Run(() => SendCrashAsync(payload));
-
-        // 崩溃处理回调里不能长时间阻塞，同步等一小会儿确保数据发出
-        if (source is "unhandled" or "dispatcher")
+        catch
         {
-            try { task.Wait(TimeSpan.FromSeconds(4)); } catch { /* ignore */ }
+            // 异常钩子不能改变宿主原有处理流程。
         }
     }
 
-    private async Task SendCrashAsync(EventPayload payload)
+    private void AddForensics(EventPayload payload, DateTimeOffset from, DateTimeOffset until, int processId,
+        CrashForensics.Evidence? evidence = null)
     {
-        var spoolPath = SpoolCrash(payload);
         try
         {
+            evidence ??= CrashForensics.Collect(from, until, processId);
+            payload.EventLog = Limit(Sanitize(evidence?.EventLog), 9000);
+            if (evidence?.Dumps is { } dumps) payload.Context!["crashDumps"] = Limit(Sanitize(dumps), 300)!;
+            payload.LogTail = Limit(Sanitize(CrashForensics.ReadLogTail(_configDirectory, from, until)), 12000);
+        }
+        catch
+        {
+            // 附件读取失败时仍可上报异常本身。
+        }
+    }
+
+    private async Task SendCrashAsync(EventPayload payload, bool collectForensics = false, bool remember = false)
+    {
+        if (payload.EventId is not { } eventId || !_activeCrashReports.TryAdd(eventId, 0)) return;
+        try
+        {
+            var occurred = payload.OccurredAt ?? DateTimeOffset.Now;
+            var spoolPath = SpoolCrash(payload);
+            if (remember && spoolPath != null) RememberObservedCrash(occurred);
+            if (collectForensics && _settings.IncludeLogTail)
+            {
+                AddForensics(payload, occurred.AddMinutes(-2), occurred, Environment.ProcessId);
+                spoolPath = SpoolCrash(payload) ?? spoolPath;
+            }
             if (_client?.State == TelemetryConnectionState.Connected)
             {
                 var ok = await _client.TrySendNowAsync(new TelemetryFrame
@@ -444,11 +511,16 @@ public sealed class TelemetryService : IAsyncDisposable
                 }, TimeSpan.FromSeconds(2.5)).ConfigureAwait(false);
 
                 if (ok && spoolPath != null) TryDelete(spoolPath);
+                if (ok && spoolPath == null && remember) RememberObservedCrash(occurred);
             }
         }
         catch
         {
-            // 保留 spool 文件，下次启动补传
+            // 保留 spool 文件，下次连接时补传。
+        }
+        finally
+        {
+            _activeCrashReports.TryRemove(eventId, out _);
         }
     }
 
@@ -502,50 +574,80 @@ public sealed class TelemetryService : IAsyncDisposable
         return _client?.State == TelemetryConnectionState.Connected;
     }
 
-    /// <summary>同一问题 5 分钟内只上报一次，避免日志风暴把队列打满。</summary>
-    private bool ShouldReport(string key)
+    /// <summary>同一操作的同一种异常五分钟内只上报一次。</summary>
+    private bool ShouldReport(EventPayload payload)
     {
-        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        if (_recentReports.Count > 400) _recentReports.Clear();
-
-        if (_recentReports.TryGetValue(key, out var last) && now - last < 300) return false;
-        _recentReports[key] = now;
-        return true;
+        var origin = payload.Context?.GetValueOrDefault("originFrame");
+        var plugin = payload.Context?.GetValueOrDefault("pluginFrame");
+        var key = $"{payload.Source}|{payload.Scenario}|{payload.ExceptionType}|{origin}|{plugin}|{payload.Message}";
+        var now = Environment.TickCount64;
+        lock (_recentReports)
+        {
+            if (_recentReports.TryGetValue(key, out var last) && now - last < 300_000) return false;
+            if (_recentReports.Count >= 400)
+            {
+                foreach (var expired in _recentReports.Where(item => now - item.Value >= 300_000).Select(item => item.Key).ToArray())
+                    _recentReports.Remove(expired);
+                if (_recentReports.Count >= 400) return false;
+            }
+            _recentReports[key] = now;
+            return true;
+        }
     }
 
-    private EventPayload BuildPayload(Exception ex, string scenario, string severity, string source,
-        IReadOnlyDictionary<string, string>? context)
+    private EventPayload BuildPayload(TelemetryException? details, string scenario, string severity, string source,
+        IReadOnlyDictionary<string, string>? context, string? message = null, Exception? outer = null)
     {
-        var payload = new EventPayload
+        var cause = details?.Cause;
+        var attribution = details?.Attribution ?? "unknown";
+        var merged = new Dictionary<string, string>();
+        if (context != null)
+        {
+            foreach (var (key, value) in context.Take(20))
+                merged[Trim(Sanitize(key), 100)] = Trim(Sanitize(value), 300);
+        }
+        merged["attribution"] = (source is "logger" or "handled") && (attribution is "unknown" or "external")
+            ? "aiisland-reported" : attribution;
+        if (details?.OriginFrame is { } origin) merged["originFrame"] = Trim(origin, 300);
+        if (details?.PluginFrame is { } plugin) merged["pluginFrame"] = Trim(plugin, 300);
+        if (cause != null && outer != null && !ReferenceEquals(cause, outer))
+        {
+            merged["wrapperType"] = outer.GetType().FullName ?? outer.GetType().Name;
+            merged["innerType"] = cause.GetType().FullName ?? cause.GetType().Name;
+            merged["innerMessage"] = Trim(Sanitize(cause.Message), 300);
+        }
+
+        var rawMessage = message ?? cause?.Message;
+        var httpStatus = outer is HttpRequestException { StatusCode: { } status }
+            ? ((int)status).ToString(CultureInfo.InvariantCulture)
+            : HttpStatusPattern.Match(rawMessage ?? "").Groups["status"].Value;
+        if (httpStatus.Length > 0)
+        {
+            merged["failureCategory"] = "http";
+            merged["httpStatus"] = httpStatus;
+        }
+        else if (cause is TimeoutException) merged["failureCategory"] = "timeout";
+        else if (outer is HttpRequestException || cause is System.Net.Sockets.SocketException)
+            merged["failureCategory"] = "network";
+        else if (cause is IOException && (cause.HResult == unchecked((int)0x80070070) ||
+                                         cause.HResult == unchecked((int)0x80070027)))
+            merged["failureCategory"] = "disk-full";
+
+        return new EventPayload
         {
             EventId = Guid.NewGuid().ToString("N"),
             Severity = severity,
-            Scenario = scenario,
-            Message = Sanitize(Trim(ex.Message, 1500)),
-            ExceptionType = ex.GetType().FullName,
-            StackTrace = Sanitize(ex.StackTrace),
+            Scenario = Trim(Sanitize(scenario), 200),
+            Message = Trim(Sanitize(rawMessage), 1500),
+            ExceptionType = cause?.GetType().FullName,
+            StackTrace = Limit(Sanitize(details?.StackTrace), 12000),
             Source = source,
             OccurredAt = DateTimeOffset.Now,
             PluginVersion = _pluginVersion,
             CiVersion = _ciVersion,
-            Os = _osName
+            Os = _osName,
+            Context = merged
         };
-
-        var merged = new Dictionary<string, string>();
-        if (ex.InnerException != null)
-        {
-            merged["innerType"] = ex.InnerException.GetType().FullName ?? "?";
-            merged["innerMessage"] = Trim(ex.InnerException.Message, 300);
-        }
-
-        if (context != null)
-        {
-            foreach (var (key, value) in context)
-                merged[key] = Trim(value, 300);
-        }
-
-        if (merged.Count > 0) payload.Context = merged;
-        return payload;
     }
 
     private void Enqueue(EventPayload payload)
@@ -564,78 +666,93 @@ public sealed class TelemetryService : IAsyncDisposable
     {
         try
         {
-            var deadline = DateTimeOffset.Now.AddMinutes(3);
-            while (_client?.State != TelemetryConnectionState.Connected && DateTimeOffset.Now < deadline)
-                await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+            if (!_settings.ReportCrashes || !_settings.IncludeLogTail ||
+                !CanReport(requireConnection: false) || previous.LastHeartbeat < previous.StartedAt)
+                return;
 
-            if (_client?.State != TelemetryConnectionState.Connected) return;
-            if (!_settings.ReportCrashes) return;
+            using var process = Process.GetCurrentProcess();
+            var (from, until) = CrashForensics.RecoveryWindow(previous.StartedAt, previous.LastHeartbeat, process.StartTime);
+            var evidence = CrashForensics.Collect(from, until, previous.ProcessId);
+            if (evidence == null || (previous.ObservedCrashAt is { } observed &&
+                    (evidence.OccurredAt - observed).Duration() <= TimeSpan.FromSeconds(15)))
+                return;
 
-            var payload = new EventPayload
+            var (origin, pluginFrame) = TelemetryException.FindOrigin(evidence.EventLog);
+            if (origin != null && pluginFrame == null && evidence.EventLog?.Contains("DllNotFoundException", StringComparison.Ordinal) != true)
+                return;
+            var payload = BuildPayload(null, "系统确认进程崩溃", "fatal", "windows-crash", new Dictionary<string, string>
             {
-                EventId = Guid.NewGuid().ToString("N"),
-                Severity = "fatal",
-                Scenario = "进程异常退出",
-                Message = $"上次运行未收到正常退出信号（会话 {SafeSession(previous.SessionId)}），疑似 ClassIsland 崩溃或进程被强制结束。",
-                ExceptionType = "ClassIsland.UncleanExit",
-                Source = "previous-session",
-                OccurredAt = previous.LastHeartbeat,
-                PluginVersion = previous.PluginVersion ?? _pluginVersion,
-                CiVersion = _ciVersion,
-                Os = _osName,
-                Context = new Dictionary<string, string>
-                {
-                    ["sessionId"] = previous.SessionId,
-                    ["sessionStartedAt"] = previous.StartedAt.ToString("yyyy-MM-dd HH:mm:ss"),
-                    ["lastHeartbeat"] = previous.LastHeartbeat.ToString("yyyy-MM-dd HH:mm:ss")
-                }
-            };
-
-            if (_settings.IncludeLogTail)
+                ["sessionId"] = previous.SessionId
+            }, "Windows 记录到上次 ClassIsland 进程崩溃");
+            payload.ExceptionType = "ClassIsland.WindowsCrash";
+            payload.OccurredAt = evidence.OccurredAt;
+            payload.PluginVersion = previous.PluginVersion ?? _pluginVersion;
+            if (evidence.EventLog != null)
             {
-                payload.LogTail = CrashForensics.ReadLogTail(previous.StartedAt);
-                payload.EventLog = CrashForensics.ReadApplicationErrors(previous.LastHeartbeat);
-                var dumps = CrashForensics.DescribeCrashDumps(previous.StartedAt);
-                if (!string.IsNullOrEmpty(dumps)) payload.Context["crashDumps"] = dumps;
+                var frames = evidence.EventLog.Split('\n').Where(line =>
+                    line.TrimStart().StartsWith("at ", StringComparison.Ordinal) ||
+                    line.TrimStart().StartsWith("在 ", StringComparison.Ordinal));
+                payload.StackTrace = Limit(Sanitize(string.Join('\n', frames)), 12000);
             }
-
-            await SendCrashAsync(payload).ConfigureAwait(false);
-            Logger.Info("[Telemetry] 上次异常退出记录已上报");
+            payload.Context!["attribution"] = TelemetryException.Attribute(origin, pluginFrame);
+            if (origin != null) payload.Context["originFrame"] = Trim(origin, 300);
+            if (pluginFrame != null) payload.Context["pluginFrame"] = Trim(pluginFrame, 300);
+            AddForensics(payload, from, until, previous.ProcessId, evidence);
+            if (_settings.ReportCrashes && _settings.IncludeLogTail && CanReport(requireConnection: false))
+                await SendCrashAsync(payload).ConfigureAwait(false);
         }
-        catch (Exception ex)
+        catch
         {
-            Logger.Info($"[Telemetry] 上报上次异常退出失败: {ex.Message}");
+            // 启动补报失败不影响宿主启动。
         }
     }
 
-    private string? SpoolCrash(EventPayload payload)
+    private string? SpoolCrash(EventPayload payload) => SpoolEvent(payload, "crash", "crash");
+
+    private string? SpoolEvent(EventPayload payload, string prefix, string type)
     {
+        string? temporary = null;
         try
         {
             Directory.CreateDirectory(_spoolFolder);
             var path = Path.Combine(_spoolFolder,
-                $"crash-{DateTimeOffset.Now:yyyyMMdd-HHmmss}-{payload.EventId?[..6] ?? "000000"}.json");
-            var entry = new SpoolEntry { Type = "crash", Data = payload };
-            File.WriteAllText(path, JsonSerializer.Serialize(entry, TelemetryJson.Options));
+                $"{prefix}-{payload.OccurredAt:yyyyMMdd-HHmmss}-{payload.EventId}.json");
+            var entry = new SpoolEntry { Type = type, Data = payload };
+            temporary = path + ".tmp";
+            File.WriteAllText(temporary, JsonSerializer.Serialize(entry, TelemetryJson.Options));
+            File.Move(temporary, path, overwrite: true);
             return path;
         }
         catch
         {
             return null;
         }
+        finally
+        {
+            if (temporary != null) TryDelete(temporary);
+        }
     }
 
-    private async Task FlushCrashSpoolAsync()
+    private Task FlushCrashSpoolAsync() => FlushSpoolAsync("crash", "crash", 20);
+
+    private async Task FlushAgentSpoolAsync()
+    {
+        if (!_agentSpoolGate.Wait(0)) return;
+        try { await FlushSpoolAsync("agent", "error", 100).ConfigureAwait(false); }
+        finally { _agentSpoolGate.Release(); }
+    }
+
+    private async Task FlushSpoolAsync(string prefix, string type, int batchSize)
     {
         try
         {
             if (!Directory.Exists(_spoolFolder)) return;
 
-            foreach (var file in Directory.EnumerateFiles(_spoolFolder, "crash-*.json")
-                         .OrderByDescending(f => f)
-                         .Take(20))
+            var files = Directory.EnumerateFiles(_spoolFolder, $"{prefix}-*.json");
+            foreach (var file in (type == "crash" ? files.OrderByDescending(f => f) : files.OrderBy(f => f)).Take(batchSize))
             {
-                if (_client?.State != TelemetryConnectionState.Connected) return;
+                var client = _client;
+                if (!CanReport(requireConnection: false) || client?.State != TelemetryConnectionState.Connected) return;
 
                 SpoolEntry? entry = null;
                 try
@@ -654,9 +771,12 @@ public sealed class TelemetryService : IAsyncDisposable
                     continue;
                 }
 
-                var ok = await _client.TrySendNowAsync(new TelemetryFrame
+                if ((entry.Data.EventId is { } eventId && _activeCrashReports.ContainsKey(eventId)) || !File.Exists(file))
+                    continue;
+                if (prefix == "agent") RemoveDisabledAutomaticConversation(entry.Data);
+                var ok = await client.TrySendNowAsync(new TelemetryFrame
                 {
-                    Type = "crash",
+                    Type = type,
                     Id = NextFrameId(),
                     Data = entry.Data
                 }, TimeSpan.FromSeconds(3)).ConfigureAwait(false);
@@ -675,29 +795,43 @@ public sealed class TelemetryService : IAsyncDisposable
 
     private string MarkerPath => Path.Combine(_spoolFolder, MarkerFileName);
 
+    private void RememberObservedCrash(DateTimeOffset time)
+    {
+        lock (_markerGate)
+        {
+            _observedCrashAt = time;
+            WriteMarker(cleanExit: false);
+        }
+    }
+
     private void WriteMarker(bool cleanExit)
     {
-        if (!_settings.Enabled || !_settings.HasEndpoint) return;
-
-        try
+        lock (_markerGate)
         {
-            Directory.CreateDirectory(_spoolFolder);
-            var marker = new SessionMarker
+            if (!_settings.Enabled || !_settings.HasEndpoint || _cleanExit) return;
+            _cleanExit = cleanExit;
+            try
             {
-                SessionId = _sessionId,
-                StartedAt = _startedAt,
-                LastHeartbeat = DateTimeOffset.Now,
-                CleanExit = cleanExit,
-                PluginVersion = _pluginVersion
-            };
-            var json = JsonSerializer.Serialize(marker, TelemetryJson.Options);
-            var tmp = MarkerPath + ".tmp";
-            File.WriteAllText(tmp, json);
-            File.Move(tmp, MarkerPath, overwrite: true);
-        }
-        catch
-        {
-            // ignore
+                Directory.CreateDirectory(_spoolFolder);
+                var marker = new SessionMarker
+                {
+                    SessionId = _sessionId,
+                    StartedAt = _startedAt,
+                    LastHeartbeat = DateTimeOffset.Now,
+                    CleanExit = cleanExit,
+                    ProcessId = Environment.ProcessId,
+                    ObservedCrashAt = _observedCrashAt,
+                    PluginVersion = _pluginVersion
+                };
+                var json = JsonSerializer.Serialize(marker, TelemetryJson.Options);
+                var tmp = $"{MarkerPath}.{Environment.ProcessId}.tmp";
+                File.WriteAllText(tmp, json);
+                File.Move(tmp, MarkerPath, overwrite: true);
+            }
+            catch
+            {
+                // ignore
+            }
         }
     }
 
@@ -760,23 +894,20 @@ public sealed class TelemetryService : IAsyncDisposable
 
     private void OnAppDomainUnhandled(object? sender, UnhandledExceptionEventArgs e)
     {
-        var ex = e.ExceptionObject as Exception;
-        var message = ex?.Message ?? e.ExceptionObject?.ToString() ?? "未知异常";
-        Logger.Info($"[Telemetry] 捕获进程级未处理异常: {message}");
-
-        if (ex != null) ReportCrash(ex, "unhandled", "未处理异常（进程终止）");
-        else ReportCrash(null, "unhandled", "未处理异常（进程终止）", message);
+        if (!e.IsTerminating) return;
+        var exception = e.ExceptionObject as Exception;
+        ReportCrash(exception, "unhandled", "未处理异常（进程终止）",
+            exception == null ? "进程中出现非托管异常对象" : null);
     }
 
     private void OnDispatcherUnhandled(object? sender, DispatcherUnhandledExceptionEventArgs e)
     {
-        Logger.Info($"[Telemetry] 捕获 UI 线程未处理异常: {e.Exception.Message}");
-        ReportCrash(e.Exception, "dispatcher", "UI 线程未处理异常");
+        if (!e.Handled) ReportCrash(e.Exception, "dispatcher", "UI 线程未处理异常");
     }
 
     private void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
     {
-        ReportError(e.Exception, "未观察的任务异常", null, "error", "task");
+        if (!e.Observed) ReportError(e.Exception, "未观察的任务异常", source: "task");
     }
 
     // ================= 工具 =================
@@ -794,7 +925,7 @@ public sealed class TelemetryService : IAsyncDisposable
 
     private static string ResolvePluginVersion()
     {
-        // 程序集版本默认是 1.0.0.0，真实版本号写在插件目录的 manifest.yml 里
+        // 此字段沿用 ClassIsland 插件清单的四段数字版本。
         try
         {
             var dir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
@@ -855,27 +986,14 @@ public sealed class TelemetryService : IAsyncDisposable
         }
     }
 
-    private static string SafeSession(string sessionId) =>
-        sessionId.Length <= 8 ? sessionId : sessionId[..8];
+    private static string Trim(string? value, int max) =>
+        Limit(value?.Replace("\r", " ").Replace("\n", " "), max) ?? "";
 
-    private static string Trim(string? value, int max)
-    {
-        if (string.IsNullOrEmpty(value)) return "";
-        value = value.Replace("\r", " ").Replace("\n", " ");
-        return value.Length <= max ? value : value[..max] + "…";
-    }
+    private static string? Limit(string? value, int max) =>
+        value?.Length > max ? value[..(max - 1)] + "…" : value;
 
-    private static string? Sanitize(string? value)
-    {
-        if (string.IsNullOrEmpty(value)) return value;
-        return SecretPattern.Replace(value, match =>
-        {
-            if (match.Value.StartsWith("sk-", StringComparison.OrdinalIgnoreCase)) return "sk-***";
-            if (match.Value.StartsWith("Bearer", StringComparison.OrdinalIgnoreCase)) return "Bearer ***";
-            var idx = match.Value.IndexOfAny(new[] { '=', ':' });
-            return idx >= 0 ? match.Value[..(idx + 1)] + "***" : "***";
-        });
-    }
+    internal static string? Sanitize(string? value) =>
+        string.IsNullOrEmpty(value) ? value : SecretPattern.Replace(value, match => match.Groups["prefix"].Value + "***");
 
     public ValueTask DisposeAsync() => new(ShutdownAsync());
 
@@ -885,6 +1003,8 @@ public sealed class TelemetryService : IAsyncDisposable
         public DateTimeOffset StartedAt { get; set; }
         public DateTimeOffset LastHeartbeat { get; set; }
         public bool CleanExit { get; set; }
+        public int ProcessId { get; set; }
+        public DateTimeOffset? ObservedCrashAt { get; set; }
         public string? PluginVersion { get; set; }
     }
 

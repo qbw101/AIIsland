@@ -1,0 +1,41 @@
+<UserControl x:Class="ClassIsland.AISmartClass.Views.SettingsPages.McpSettingsControl"
+    xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid RowDefinitions="Auto,Auto,*" RowSpacing="10">
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <TextBox x:Name="SearchBox" Watermark="搜索 MCP 服务" AutomationProperties.Name="搜索 MCP 服务"/>
+            <Button Grid.Column="1" Content="MCP Hub ↗" Click="OnOpenHub"/>
+            <Button Grid.Column="2" x:Name="AddServer" Content="添加 MCP" Classes="primary" Click="OnAdd"/>
+        </Grid>
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock x:Name="ServerCounts" Classes="extension-caption"/>
+            <TextBlock Grid.Column="1" x:Name="ModelStatus" Classes="extension-caption"/>
+        </Grid>
+        <Grid Grid.Row="2" ColumnDefinitions="1.05*,1.25*" ColumnSpacing="12">
+            <Grid>
+                <ListBox x:Name="ServerList" SelectionChanged="OnSelect"
+                    ScrollViewer.HorizontalScrollBarVisibility="Disabled" Background="Transparent"/>
+                <TextBlock x:Name="ServerEmpty" Classes="extension-caption" Margin="8,8,0,0" IsHitTestVisible="False"/>
+            </Grid>
+            <Border Grid.Column="1" Classes="extension-card">
+                <Grid>
+                    <TextBlock x:Name="DetailEmpty" Text="选择服务以查看配置和工具。" Classes="extension-caption"/>
+                    <ScrollViewer x:Name="Editor" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Spacing="10">
+                            <TextBlock x:Name="ServerTitle" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="ConnectionStatus" Classes="extension-caption"/>
+                            <WrapPanel ItemSpacing="8" LineSpacing="8">
+                                <Button Content="编辑配置" Click="OnEdit"/>
+                                <Button x:Name="SetToken" Content="设置 Token" Click="OnSetToken"/>
+                                <Button x:Name="TestConnection" Content="测试连接" Click="OnTest"/>
+                                <Button x:Name="RefreshConnection" Click="OnRefresh"/>
+                                <Button Content="移除服务" Click="OnRemove"/>
+                            </WrapPanel>
+                            <CheckBox x:Name="AllowResources" Content="允许助手读取此服务的资料" IsCheckedChanged="OnAllowResources"/>
+                            <StackPanel x:Name="ToolList" Spacing="6"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

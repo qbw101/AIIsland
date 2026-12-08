@@ -1,0 +1,215 @@
+<ci:SettingsPageBase x:Class="ClassIsland.AISmartClass.Views.SettingsPages.AgentSettingsPage"
+    xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ci="http://classisland.tech/schemas/xaml/core" xmlns:controls="clr-namespace:ClassIsland.AISmartClass.Controls"
+    xmlns:assistant="clr-namespace:ClassIsland.AISmartClass.Controls.IslandAssistant"
+    FontFamily="{DynamicResource AppFont}" Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+    <ci:SettingsPageBase.Resources>
+        <ResourceDictionary><ResourceDictionary.MergedDictionaries>
+            <ResourceInclude Source="avares://ClassIsland.AISmartClass/Styles/AssistantIcons.axaml"/>
+        </ResourceDictionary.MergedDictionaries></ResourceDictionary>
+    </ci:SettingsPageBase.Resources>
+    <ci:SettingsPageBase.Styles>
+        <StyleInclude Source="avares://ClassIsland.AISmartClass/Styles/AssistantUiStyles.axaml"/>
+        <Style Selector="TextBlock.section-title">
+            <Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,16,0,4"/>
+        </Style>
+        <Style Selector="Border.setting-row">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}"/>
+            <Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="16,14"/>
+            <Setter Property="Margin" Value="0,3"/><Setter Property="MinHeight" Value="66"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}"/><Setter Property="BorderThickness" Value="1"/>
+        </Style>
+        <Style Selector="Border.setting-row:pointerover"><Setter Property="Background" Value="{DynamicResource ControlFillColorTertiaryBrush}"/></Style>
+        <Style Selector="Border.setting-row > Grid > PathIcon.fluent-icon">
+            <Setter Property="VerticalAlignment" Value="Top"/><Setter Property="Margin" Value="0,2,0,0"/>
+        </Style>
+        <Style Selector="Border.setting-row > Grid > TextBlock.assistant-font-icon">
+            <Setter Property="VerticalAlignment" Value="Top"/>
+        </Style>
+        <Style Selector="TextBlock.row-title"><Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+        <Style Selector="TextBlock.row-description">
+            <Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style Selector="ComboBox">
+            <Setter Property="MinHeight" Value="32"/><Setter Property="FontSize" Value="13"/><Setter Property="CornerRadius" Value="4"/>
+            <Setter Property="Background" Value="{DynamicResource ControlFillColorDefaultBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}"/>
+        </Style>
+        <Style Selector="ToggleSwitch">
+            <Setter Property="FontSize" Value="13"/><Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="OffContent" Value="关"/><Setter Property="OnContent" Value="开"/>
+        </Style>
+        <Style Selector="NumericUpDown">
+            <Setter Property="MinHeight" Value="32"/><Setter Property="FontSize" Value="13"/><Setter Property="CornerRadius" Value="4"/>
+            <Setter Property="Background" Value="{DynamicResource ControlFillColorDefaultBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}"/>
+        </Style>
+    </ci:SettingsPageBase.Styles>
+    <Grid>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="4" Margin="20,16,20,24" MaxWidth="960" HorizontalAlignment="Stretch">
+                <Border Classes="setting-row" Padding="20">
+                    <StackPanel Spacing="14">
+                        <Grid ColumnDefinitions="36,*" ColumnSpacing="12">
+                            <Image Source="avares://ClassIsland.AISmartClass/icon.png" Width="36" Height="36"/>
+                            <StackPanel Grid.Column="1" Spacing="4">
+                                <TextBlock Text="AIIsland Agent" FontSize="22" FontWeight="SemiBold"/>
+                                <TextBlock Text="岛上提问、语音输入、多轮对话与联网资料查询。" Classes="row-description"/>
+                            </StackPanel>
+                        </Grid>
+                        <WrapPanel>
+                            <Button Content="打开岛上助手" Click="OnOpenAssistant" Classes="primary" Margin="0,0,8,0"/>
+                            <controls:WelcomeGuideButton Content="查看使用引导" Click="OnOpenWelcomeGuide"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+                <TextBlock Text="MCP 与 Skill" Classes="section-title"/>
+                <Border Classes="setting-row">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="扩展管理" Classes="row-title"/>
+                            <TextBlock Text="导入、搜索和管理已安装的 Skill 与 MCP 服务。" Classes="row-description"/>
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="打开扩展管理" Click="OnOpenExtensions" VerticalAlignment="Center"/>
+                    </Grid>
+                </Border>
+                <Border Classes="setting-row">
+                    <Grid ColumnDefinitions="24,*,Auto" ColumnSpacing="12">
+                        <PathIcon Data="{StaticResource FluentAttach}" Classes="fluent-icon"/>
+                        <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="文件附件与投递窗" Classes="row-title"/>
+                            <TextBlock Text="助手内点击回形针或拖入文件。岛上穿透时，可用文件投递窗快捷键添加附件，再用录音快捷键说话下发。" Classes="row-description"/>
+                            <TextBlock Text="支持文本、代码、PDF、DOCX、XLSX、PPTX 与 PNG/JPEG/WebP。要修改 Office 原文件，可提供本机绝对路径或选择文件所在的工作区。" Classes="row-description"/>
+                            <TextBlock Text="图片会在插件配置目录保留本机快照，用于历史追问；清空会话暂不自动清理图片缓存。" Classes="row-description"/>
+                        </StackPanel>
+                        <Button Grid.Column="2" Content="打开投递窗" Click="OnOpenFileDrop" VerticalAlignment="Center"/>
+                    </Grid>
+                </Border>
+                <TextBlock Text="助手偏好" Classes="section-title"/>
+                <Border Classes="setting-row">
+                    <Grid ColumnDefinitions="28,*,Auto" ColumnSpacing="12">
+                        <TextBlock Text="&#xF1013;" Classes="assistant-font-icon"/>
+                        <StackPanel Grid.Column="1" Spacing="4">
+                            <TextBlock Text="助手思考强度" Classes="row-title"/>
+                            <TextBlock Text="独立于 AIIsland 主设置，仅影响助手。高强度可能增加响应时间和用量，实际支持取决于模型接口。" Classes="row-description"/>
+                        </StackPanel>
+                        <assistant:AssistantReasoningPicker Grid.Column="2" VerticalAlignment="Center"/>
+                    </Grid>
+                </Border>
+                <TextBlock Text="上下文" Classes="section-title"/>
+                <Border Classes="setting-row">
+                    <Grid ColumnDefinitions="28,*,Auto" ColumnSpacing="12">
+                        <PathIcon Data="{StaticResource FluentCopy}" Classes="fluent-icon"/>
+                        <StackPanel Grid.Column="1" Spacing="4">
+                            <TextBlock Text="保存会话与上下文" Classes="row-title"/>
+                            <TextBlock Text="默认保存在 ClassIsland 插件配置目录，重启或升级后恢复；包含问题、回答和上下文摘要，并保留自动备份。" Classes="row-description"/>
+                            <TextBlock Text="关闭后清除本机历史文件中的对话及自动备份，本次运行中的会话仍可使用。" Classes="row-description"/>
+                        </StackPanel>
+                        <ToggleSwitch Grid.Column="2" x:Name="SaveHistorySwitch"/>
+                    </Grid>
+                </Border>
+                <Border Classes="setting-row">
+                    <Grid ColumnDefinitions="28,*,Auto" ColumnSpacing="12">
+                        <TextBlock Text="&#xF0D65;" Classes="assistant-font-icon"/>
+                        <StackPanel Grid.Column="1" Spacing="4">
+                            <TextBlock Text="上下文窗口" Classes="row-title"/>
+                            <TextBlock Text="填 0 时按当前模型推断（常见 128k，Claude 200k）。占用百分比和 90% 自动整理阈值都按这个窗口计算。" Classes="row-description"/>
+                            <TextBlock x:Name="ContextLimitNotice" Classes="row-description"/>
+                        </StackPanel>
+                        <NumericUpDown Grid.Column="2" x:Name="ContextWindowBox" Width="150" Minimum="0" Maximum="2000000"
+                                       Increment="1000" FormatString="0" VerticalAlignment="Center" ToolTip.Tip="0 表示按模型名推断"/>
+                    </Grid>
+                </Border>
+                <Border Classes="setting-row">
+                    <Grid ColumnDefinitions="28,*,Auto" ColumnSpacing="12">
+                        <PathIcon Data="{StaticResource FluentEdit}" Classes="fluent-icon"/>
+                        <StackPanel Grid.Column="1" Spacing="4">
+                            <TextBlock Text="自动整理上下文" Classes="row-title"/>
+                            <TextBlock Text="达到 90% 时，按顺序分批整理较早对话，优先保留最近两轮原文。整理会额外调用当前模型，次数取决于对话长度。" Classes="row-description"/>
+                            <TextBlock Text="原始回答保留，摘要随会话保存。失败时不删除历史；仍超出窗口时提示缩短问题，避免发送超限请求。占用为保守估算，实际分词因模型而异。" Classes="row-description"/>
+                        </StackPanel>
+                        <ToggleSwitch Grid.Column="2" x:Name="AutoCompactSwitch" IsChecked="True"/>
+                    </Grid>
+                </Border>
+                <TextBlock Text="诊断与遥测" Classes="section-title"/>
+                <Border Classes="setting-row">
+                    <Grid ColumnDefinitions="28,*,Auto" ColumnSpacing="12">
+                        <PathIcon Data="{StaticResource FluentCopy}" Classes="fluent-icon"/>
+                        <StackPanel Grid.Column="1" Spacing="4">
+                            <TextBlock Text="自动上传未完成任务的脱敏问答" Classes="row-title"/>
+                            <TextBlock Text="默认关闭。开启后，未完成任务的问题和模型正文会先在本机脱敏，再随匿名遥测上传。" Classes="row-description"/>
+                        </StackPanel>
+                        <ToggleSwitch Grid.Column="2" x:Name="AutoUploadAgentConversationSwitch"
+                                      IsCheckedChanged="OnAutoUploadAgentConversationChanged"/>
+                    </Grid>
+                </Border>
+                <TextBlock Text="语音输入" Classes="section-title"/>
+                <Border Classes="setting-row">
+                    <Grid ColumnDefinitions="28,*" ColumnSpacing="12">
+                        <PathIcon Data="{StaticResource FluentMicrophone}" Classes="fluent-icon"/>
+                        <StackPanel Grid.Column="1" Spacing="8">
+                            <TextBlock Text="语音识别模型" Classes="row-title"/>
+                            <TextBlock Text="本机识别，免填接口与密钥。首次使用自动下载；切换从下次录音生效。" Classes="row-description"/>
+                            <ComboBox x:Name="SpeechModelBox" MinWidth="260" HorizontalAlignment="Left"/>
+                            <TextBlock x:Name="SpeechModelStatus" Classes="row-description"/>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="UninstallModelButton" Content="卸载所选模型" Classes="danger" Click="OnUninstallModel"/>
+                            </StackPanel>
+                            <TextBlock Text="SenseVoice 中文优先，首次约 254 MiB；Whisper 支持多语言，约 261 MiB。卸载保留运行组件，下次使用重新下载。" Classes="row-description"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+                <Border Classes="setting-row">
+                    <Grid ColumnDefinitions="28,*,Auto" ColumnSpacing="12">
+                        <PathIcon Data="{StaticResource FluentEdit}" Classes="fluent-icon"/>
+                        <StackPanel Grid.Column="1" Spacing="4">
+                            <TextBlock Text="AI 整理识别文字" Classes="row-title"/>
+                            <TextBlock x:Name="CleanupNotice" Classes="row-description"/>
+                            <TextBlock Text="去重复、口头语并整理标点；支持恢复原文。通常增加一次当前模型调用，可能产生费用。" Classes="row-description"/>
+                        </StackPanel>
+                        <ToggleSwitch Grid.Column="2" x:Name="CleanupEnabledSwitch" IsChecked="True"/>
+                    </Grid>
+                </Border>
+                <TextBlock x:Name="BusyNotice" Text="助手正在运行，结束当前任务后可修改语音设置。" Classes="row-description" IsVisible="False" Margin="4,4"/>
+                <TextBlock Text="快捷入口" Classes="section-title"/>
+                <Border Classes="setting-row" x:Name="DesktopButtonSetting">
+                    <Grid ColumnDefinitions="28,*,Auto" ColumnSpacing="12">
+                        <PathIcon Data="{StaticResource FluentMicrophone}" Classes="fluent-icon"/>
+                        <StackPanel Grid.Column="1" Spacing="4">
+                            <TextBlock Text="桌面悬浮按钮" Classes="row-title"/>
+                            <TextBlock Text="单击开始或结束录音，长按后拖动。把文件拖到圆钮即可添加附件；右键查看更多操作。" Classes="row-description"/>
+                        </StackPanel>
+                        <ToggleSwitch Grid.Column="2" x:Name="DesktopButtonSwitch" IsCheckedChanged="OnDesktopButtonChanged"/>
+                    </Grid>
+                </Border>
+                <TextBlock Text="快捷键与使用方式" Classes="section-title"/>
+                <Border Classes="setting-row">
+                    <Grid ColumnDefinitions="28,*" ColumnSpacing="12">
+                        <PathIcon Data="{StaticResource FluentKeyboard}" Classes="fluent-icon"/>
+                        <StackPanel Grid.Column="1" Spacing="12">
+                            <Button x:Name="ConfigureShortcuts" Content="配置全局快捷键" Click="OnConfigureShortcuts"/>
+                            <TextBlock x:Name="ShortcutList" Classes="row-description"/>
+                            <TextBlock Text="窗口内：Enter 发送，Shift+Enter 换行，Ctrl+N 新会话，Esc 取消。每次录音最长 60 秒。" Classes="row-description"/>
+                            <TextBlock x:Name="ShortcutNotice" Classes="row-description"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+                <TextBlock Text="模型与联网" Classes="section-title"/>
+                <Border Classes="setting-row">
+                    <Grid ColumnDefinitions="28,*" ColumnSpacing="12">
+                        <PathIcon Data="{StaticResource FluentGlobe}" Classes="fluent-icon"/>
+                        <StackPanel Grid.Column="1" Spacing="8">
+                            <TextBlock Text="使用 AIIsland 中配置的 AI 模型与联网工具。" Classes="row-title" TextWrapping="Wrap"/>
+                            <TextBlock Text="模型接口、搜索与网页抓取在 AIIsland 设置中管理。助手会根据问题选择已开启的工具，未接入的能力不会执行。" Classes="row-description"/>
+                            <Button Content="打开 AIIsland 设置" HorizontalAlignment="Left" Click="OnOpenAISettings"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+        <controls:ToastHostControl x:Name="Toast" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,28,24"/>
+    </Grid>
+</ci:SettingsPageBase>

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using ClassIsland.Core.Abstractions.Services;
+using ClassIsland.Core.Models.Components;
 using ClassIsland.Shared;
 
 namespace ClassIsland.AISmartClass.Services;
@@ -152,6 +153,36 @@ public sealed class ComponentDataAccessService
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// 判断指定组件是否出现在当前主界面布局中。
+    /// 返回 null 表示宿主组件服务尚未就绪或读取失败，不能据此判定“未启用”。
+    /// </summary>
+    public static bool? IsComponentInCurrentLayout(string componentGuid)
+    {
+        try
+        {
+            return IsComponentInLayout(IAppHost.TryGetService<IComponentsService>()?.CurrentComponents, componentGuid);
+        }
+        catch
+        {
+            // 宿主读取失败时，保留“未知”状态。
+            return null;
+        }
+    }
+
+    internal static bool? IsComponentInLayout(ComponentProfile? layout, string componentGuid)
+    {
+        var lines = layout?.GetType().GetProperty("Lines")?.GetValue(layout) as IEnumerable;
+        if (lines == null) return null;
+
+        foreach (var line in lines)
+        {
+            var children = line?.GetType().GetProperty("Children")?.GetValue(line) as IEnumerable;
+            if (FindInChildren(children, componentGuid) != null) return true;
+        }
+        return false;
     }
 
     /// <summary>

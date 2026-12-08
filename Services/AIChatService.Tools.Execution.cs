@@ -34,14 +34,17 @@ public partial class AIChatService
         string Text,
         IReadOnlyList<WebSearchItem> Items,
         ToolKind Kind,
-        string Query);
+        string Query)
+    {
+        public bool Failed { get; init; }
+    }
 
     /// <summary>
     /// 单次对话的执行预算：相同关键词只真正检索一次，搜索与抓取各有上限。
     /// 模型偶尔会一次要求 3-5 个并行调用，逐个执行会让延迟线性增长；
     /// 预算耗尽的调用仍会回一条说明性的 tool 消息，保证协议完整。
     /// </summary>
-    private sealed class ToolExecutionBudget
+    private sealed class ToolExecutionBudget(bool limitCalls = true)
     {
         private const int MaxSearches = 3;
         private const int MaxFetches = 2;
@@ -57,6 +60,7 @@ public partial class AIChatService
 
         public bool TryReserve()
         {
+            if (!limitCalls) return true;
             if (_searches >= MaxSearches) return false;
             _searches++;
             return true;
@@ -64,6 +68,7 @@ public partial class AIChatService
 
         public bool TryReserveFetch()
         {
+            if (!limitCalls) return true;
             if (_fetches >= MaxFetches) return false;
             _fetches++;
             return true;
@@ -104,12 +109,12 @@ public partial class AIChatService
         var entries = new List<string>();
         foreach (var call in calls)
         {
-            if (string.Equals(call.Name, ToolRequestBuilder.WebSearchToolName, StringComparison.Ordinal))
+            if (ToolRequestBuilder.IsSearch(call.Name))
             {
                 var query = ExtractSearchQuery(call.Arguments, fallbackQuery);
                 if (query.Length > 0) entries.Add(query);
             }
-            else if (string.Equals(call.Name, ToolRequestBuilder.WebFetchToolName, StringComparison.Ordinal))
+            else if (ToolRequestBuilder.IsFetch(call.Name))
             {
                 var url = ExtractFetchUrl(call.Arguments);
                 if (url.Length > 0) entries.Add(url);
@@ -143,7 +148,13 @@ public partial class AIChatService
         foreach (var call in calls)
         {
             ct.ThrowIfCancellationRequested();
-            if (string.Equals(call.Name, ToolRequestBuilder.WebFetchToolName, StringComparison.Ordinal))
+            var directDeepSeek = call.Name is ToolRequestBuilder.DeepSeekSearchToolName or ToolRequestBuilder.DeepSeekFetchToolName;
+            if (!search.IsEnabled || (directDeepSeek && !search.IsDeepSeekAvailable))
+            {
+                results.Add(new ToolExecution("请求的联网工具当前未启用或不可用，请基于已有资料回答。", [], ToolKind.None, "") { Failed = true });
+                continue;
+            }
+            if (ToolRequestBuilder.IsFetch(call.Name))
             {
                 // 工具定义已按开关过滤；文本协议（✿FUNCTION✿）仍可能绕过工具列表，这里再拦一次
                 if (!EnableWebFetch)
@@ -155,20 +166,21 @@ public partial class AIChatService
                 }
 
                 var url = ExtractFetchUrl(call.Arguments);
-                if (budget.FindFetch(url) is { } fetched)
+                var fetchKey = directDeepSeek ? "deepseek:" + NormalizeFetchCacheKey(url) : url;
+                if (budget.FindFetch(fetchKey) is { } fetched)
                 {
                     results.Add(fetched);
                     continue;
                 }
 
-                var fetchExecution = await ExecuteWebFetchAsync(call, search, budget, ct).ConfigureAwait(false);
+                var fetchExecution = await ExecuteWebFetchAsync(call, search, budget, ct, directDeepSeek).ConfigureAwait(false);
                 // 成功与实际抓取后的失败都复用，防止同一页面重复触发远端付费兜底。
-                if (fetchExecution.Kind == ToolKind.Fetch) budget.RememberFetch(url, fetchExecution);
+                if (fetchExecution.Kind == ToolKind.Fetch) budget.RememberFetch(fetchKey, fetchExecution);
                 results.Add(fetchExecution);
                 continue;
             }
 
-            if (!string.Equals(call.Name, ToolRequestBuilder.WebSearchToolName, StringComparison.Ordinal))
+            if (!ToolRequestBuilder.IsSearch(call.Name))
             {
                 Logger.Info($"模型请求了未知工具 {call.Name}，已忽略");
                 results.Add(new ToolExecution(
@@ -178,9 +190,15 @@ public partial class AIChatService
             }
 
             var query = ExtractSearchQuery(call.Arguments, fallbackQuery);
+            if (query.Length == 0)
+            {
+                results.Add(new ToolExecution("搜索缺少 query 参数，请提供具体关键词后重试。", [], ToolKind.None, "") { Failed = true });
+                continue;
+            }
+            var searchKey = (directDeepSeek ? "deepseek:" : "auto:") + query;
 
             // 同一轮里模型可能对同一个关键词重复调用，复用结果即可
-            if (budget.Find(query) is { } cached)
+            if (budget.Find(searchKey) is { } cached)
             {
                 Logger.Info($"本次对话已检索过「{query}」，复用结果");
                 results.Add(cached);
@@ -198,142 +216,29 @@ public partial class AIChatService
                 continue;
             }
 
-            var outcome = await search.SearchAsync(query, ct).ConfigureAwait(false);
+            var outcome = directDeepSeek
+                ? await search.SearchDeepSeekAsync(query, ct).ConfigureAwait(false)
+                : await search.SearchAsync(query, ct).ConfigureAwait(false);
 
             ToolExecution execution;
             if (outcome.Success)
             {
                 execution = new ToolExecution(
-                    WebSearchService.FormatForModel(outcome.Items), outcome.Items, ToolKind.Search, query);
+                    "检索提供者：" + outcome.ProviderName + "\n" + WebSearchService.FormatForModel(outcome.Items), outcome.Items, ToolKind.Search, query);
             }
             else
             {
                 Logger.Info($"联网检索失败：{outcome.Error}");
                 execution = new ToolExecution(
-                    WebSearchService.UnavailableForModel, Array.Empty<WebSearchItem>(), ToolKind.Search, query);
+                    WebSearchService.UnavailableForModel, Array.Empty<WebSearchItem>(), ToolKind.Search, query) { Failed = true };
             }
 
-            budget.Remember(query, execution);
+            budget.Remember(searchKey, execution);
+            if (outcome.ProviderName == "DeepSeek") budget.Remember("deepseek:" + query, execution);
             results.Add(execution);
         }
 
         return results;
-    }
-
-    internal static string NormalizeFetchCacheKey(string url)
-    {
-        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
-            uri.Scheme is "http" or "https")
-            return new UriBuilder(uri) { Fragment = "" }.Uri.AbsoluteUri;
-        return url;
-    }
-
-    /// <summary>
-    /// 执行一次 web_fetch：打开网页、提炼正文、按防注入边界回传。
-    /// 抓取预算独立于搜索（上限 2 次）；失败如实告知模型，禁止编造页面内容。
-    /// </summary>
-    private async Task<ToolExecution> ExecuteWebFetchAsync(
-        ChatToolCall call,
-        WebSearchService search,
-        ToolExecutionBudget budget,
-        CancellationToken ct)
-    {
-        var url = ExtractFetchUrl(call.Arguments);
-        if (url.Length == 0)
-        {
-            return new ToolExecution(
-                "web_fetch 缺少有效的 url 参数（需要以 http:// 或 https:// 开头的完整链接）。请改用 web_search 检索。",
-                Array.Empty<WebSearchItem>(), ToolKind.None, "");
-        }
-
-        if (!budget.TryReserveFetch())
-        {
-            Logger.Info($"单次对话打开网页次数已达上限，跳过 {url}");
-            return new ToolExecution(
-                "本轮打开网页次数已达上限（2 次），请基于已获得的资料回答。",
-                Array.Empty<WebSearchItem>(), ToolKind.None, url);
-        }
-
-        var fetcher = WebFetch;
-        if (fetcher == null)
-        {
-            return new ToolExecution(
-                "网页抓取服务未初始化。请基于已获得的资料回答。",
-                Array.Empty<WebSearchItem>(), ToolKind.None, url);
-        }
-
-        // 抓取超时跟随设置页的「检索超时」，WebFetchService 内部保证下限
-        var config = search.CurrentConfig;
-        var timeoutSeconds = Math.Max(5, config.EffectiveTimeoutSeconds);
-
-        WebFetchResult fetched;
-        try
-        {
-            fetched = await fetcher.FetchAsync(url, timeoutSeconds, ct).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            // 兜底：抓取服务本应自行吞掉预期异常；走到这里说明是意料之外的情况，
-            // 仍然只降级不抛出，避免一次抓取把整轮对话打挂。
-            Logger.Error(ex, $"本地抓取网页时出现未预期异常：{url}");
-            fetched = WebFetchResult.Fail($"抓取出错：{ex.Message}");
-        }
-
-        if (!fetched.Success)
-        {
-            var localError = fetched.Error ?? "未知错误";
-            WebFetchResult? remote;
-            try
-            {
-                remote = await TryDeepSeekFetchAsync(url, config, ct).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                Logger.Error(ex, $"DeepSeek 抓取兜底时出现未预期异常：{url}");
-                remote = WebFetchResult.Fail($"抓取出错：{ex.Message}");
-            }
-
-            if (remote is not { Success: true })
-            {
-                var detail = remote == null ? localError : $"本地 {localError}；DeepSeek {remote.Error}";
-                Logger.Info($"打开网页失败（{url}）：{detail}");
-                return new ToolExecution(
-                    $"网页打开失败：{detail}。请基于已有资料回答，不要编造页面内容。",
-                    Array.Empty<WebSearchItem>(), ToolKind.Fetch, url);
-            }
-
-            fetched = remote;
-        }
-
-        Logger.Info($"打开网页成功：{url} 标题=\"{fetched.Title}\" 正文 {fetched.Text.Length} 字");
-        var items = new[]
-        {
-            new WebSearchItem(fetched.Title, fetched.Url, WebFetchService.BuildSnippet(fetched), null)
-        };
-
-        return new ToolExecution(WebFetchService.FormatForModel(fetched), items, ToolKind.Fetch, url);
-    }
-
-    /// <summary>
-    /// 本地抓取失败后的兜底：只有设置里开了 DeepSeek 兜底、且接口是官方地址时才发起。
-    /// 返回 null 表示没有可用的兜底通道。
-    /// </summary>
-    private async Task<WebFetchResult?> TryDeepSeekFetchAsync(
-        string url, WebSearchConfig config, CancellationToken ct)
-    {
-        if (DeepSeekFetch == null || !config.EnableDeepSeekFallback) return null;
-        if (!DeepSeekSearchProvider.TryBuildApiUri(config.AiEndpoint, "/v1/tools/fetch", out _)) return null;
-
-        Logger.Info($"本地抓取失败，改用 DeepSeek 官方抓取：{url}");
-        return await DeepSeekFetch.FetchAsync(url, config, ct).ConfigureAwait(false);
     }
 
     /// <summary>从 tool_call 的 JSON 参数里取 query；解析失败时退回用用户原始问题检索。</summary>

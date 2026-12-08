@@ -23,6 +23,8 @@ public sealed record GeoLocation
     [JsonPropertyName("provider")]
     public string Provider { get; init; } = "";
 
+    internal string? CityId { get; init; }
+
     /// <summary>获取简要文本表示。</summary>
     public override string ToString()
     {

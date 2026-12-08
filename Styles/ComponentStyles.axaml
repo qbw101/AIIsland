@@ -1,6 +1,11 @@
 <Styles
     xmlns="https://github.com/avaloniaui"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:ClassIsland.AISmartClass.Controls">
+
+    <Styles.Resources>
+        <local:ComponentLabelSizeConverter x:Key="ComponentLabelSizeConverter"/>
+    </Styles.Resources>
 
     <!--
       AIIsland 组件统一视觉。
@@ -9,13 +14,29 @@
       颜色一律继承宿主前景色，不硬编码黑白或强调色文字。
     -->
 
-    <!-- 透明内容容器：无卡片背景、无边框、无阴影、无大圆角 -->
+    <!-- 字体、字重和前景由宿主继承；字号在所有组件中使用同一套宿主资源。 -->
+    <Style Selector=":is(UserControl).aiIslandComponent">
+        <Setter Property="FontSize" Value="{DynamicResource MainWindowBodyFontSize}"/>
+    </Style>
+    <Style Selector=":is(UserControl).aiIslandComponent.custom-font">
+        <Setter Property="FontSize" Value="{Binding Settings.FontSize}"/>
+    </Style>
+
+    <!-- 透明内容容器：背景、边框和圆角由宿主组件容器统一呈现。 -->
     <Style Selector="Border.aiIslandRoot">
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="CornerRadius" Value="0"/>
         <Setter Property="Padding" Value="8,6"/>
         <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    </Style>
+
+    <Style Selector="Grid.aiIslandLayout">
+        <Setter Property="ColumnSpacing" Value="8"/>
+    </Style>
+    <Style Selector="StackPanel.aiIslandText">
+        <Setter Property="Spacing" Value="1"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
 
     <!-- 单色字体图标：固定 22px 槽位，与正文间距由外层 ColumnSpacing 控制 -->
@@ -28,18 +49,22 @@
         <Setter Property="Opacity" Value="0.9"/>
     </Style>
 
-    <!-- 次要标签：统一 11px，用透明度而非固定灰色区分层级 -->
+    <!-- 次要标签与助手快捷键共用样式，透明度区分层级，不覆盖宿主字重。 -->
     <Style Selector="TextBlock.aiIslandLabel">
-        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="FontSize" Value="{DynamicResource MainWindowSecondaryFontSize}"/>
         <Setter Property="Opacity" Value="0.72"/>
         <Setter Property="TextWrapping" Value="NoWrap"/>
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector=":is(UserControl).aiIslandComponent.custom-font TextBlock.aiIslandLabel">
+        <Setter Property="FontSize" Value="{Binding Settings.FontSize, Converter={StaticResource ComponentLabelSizeConverter}}"/>
     </Style>
 
-    <!-- 正文：字号继承组件 Settings.FontSize；最多两行，超出省略 -->
+    <!-- 正文单行，避免长摘要单独撑高组件；字号和字重继承组件。 -->
     <Style Selector="TextBlock.aiIslandBody">
-        <Setter Property="FontWeight" Value="Medium"/>
-        <Setter Property="TextWrapping" Value="Wrap"/>
-        <Setter Property="MaxLines" Value="2"/>
+        <Setter Property="TextWrapping" Value="NoWrap"/>
+        <Setter Property="MaxLines" Value="1"/>
         <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
     </Style>
 
@@ -50,7 +75,7 @@
     </Style>
 
     <Style Selector="TextBlock.aiIslandBodyCompact">
-        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="FontSize" Value="{DynamicResource MainWindowBodyFontSize}"/>
     </Style>
 
     <Style Selector="TextBlock.aiIslandLabelInline">

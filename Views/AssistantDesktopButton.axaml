@@ -1,0 +1,97 @@
+<Window x:Class="ClassIsland.AISmartClass.Views.AssistantDesktopButton"
+    xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:fa="clr-namespace:FluentAvalonia.UI.Controls;assembly=FluentAvalonia"
+    Title="AIIsland 语音助手" Width="56" Height="56" CanResize="False" CanMinimize="False" Topmost="True"
+    SystemDecorations="None" ShowInTaskbar="False" ShowActivated="False"
+    WindowStartupLocation="Manual" Background="Transparent" TransparencyLevelHint="Transparent"
+    FontFamily="Segoe UI, Microsoft YaHei UI">
+    <Window.Resources>
+        <ResourceDictionary><ResourceDictionary.MergedDictionaries>
+            <ResourceInclude Source="avares://ClassIsland.AISmartClass/Styles/AssistantIcons.axaml"/>
+            <ResourceInclude Source="avares://FluentAvalonia/Styling/ControlThemes/FAControls/ProgressRingStyles.axaml"/>
+        </ResourceDictionary.MergedDictionaries></ResourceDictionary>
+    </Window.Resources>
+    <Window.Styles>
+        <StyleInclude Source="avares://ClassIsland.AISmartClass/Styles/AssistantUiStyles.axaml"/>
+        <Style Selector="Button.voice-launcher.held">
+            <Setter Property="Opacity" Value="0.82"/>
+        </Style>
+        <Style Selector="Button.voice-launcher.moving">
+            <Setter Property="Cursor" Value="SizeAll"/>
+        </Style>
+        <Style Selector="Button.voice-launcher.drop-target /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AccentFillColorSecondaryBrush}"/>
+        </Style>
+        <Style Selector="MenuFlyoutPresenter.desktop-menu">
+            <Setter Property="MinWidth" Value="196"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}"/>
+        </Style>
+        <Style Selector="MenuItem.desktop-menu-item">
+            <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="CornerRadius" Value="4"/>
+            <Setter Property="FontSize" Value="14"/>
+        </Style>
+        <Style Selector="MenuItem.desktop-menu-item:disabled PathIcon">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}"/>
+        </Style>
+        <Style Selector="ToolTip.desktop-hint">
+            <Setter Property="Opacity" Value="0"/>
+        </Style>
+        <Style Selector="ToolTip.desktop-hint:open">
+            <Style.Animations>
+                <Animation Duration="0:0:0.16" FillMode="Forward" Easing="CubicEaseOut">
+                    <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0"/></KeyFrame>
+                    <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1"/></KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+    </Window.Styles>
+    <Button x:Name="VoiceButton" Classes="primary voice-launcher" Width="56" Height="56" Padding="0" CornerRadius="28"
+            AutomationProperties.Name="AIIsland 语音助手"
+            ToolTip.Placement="Custom"
+            ToolTip.ShowDelay="2000" ToolTip.BetweenShowDelay="-1">
+        <Button.ContextFlyout>
+            <MenuFlyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="desktop-menu">
+                <MenuItem x:Name="OpenItem" Classes="desktop-menu-item" Header="打开主界面">
+                    <MenuItem.Icon>
+                        <PathIcon Width="16" Height="16" Data="M3,2 H17 Q19,2 19,4 V16 Q19,18 17,18 H3 Q1,18 1,16 V4 Q1,2 3,2 Z M3,5 V16 H17 V5 Z"/>
+                    </MenuItem.Icon>
+                </MenuItem>
+                <MenuItem x:Name="UploadItem" Classes="desktop-menu-item" Header="上传文件">
+                    <MenuItem.Icon>
+                        <PathIcon Width="16" Height="16" Data="{StaticResource FluentAttach}"/>
+                    </MenuItem.Icon>
+                </MenuItem>
+                <MenuItem x:Name="ScreenshotItem" Classes="desktop-menu-item" Header="截图提问"
+                          ToolTip.ShowOnDisabled="True">
+                    <MenuItem.Icon>
+                        <PathIcon Width="16" Height="16" Data="{StaticResource FluentScreenshot}"/>
+                    </MenuItem.Icon>
+                </MenuItem>
+                <MenuItem x:Name="RegenerateItem" Classes="desktop-menu-item" Header="重新生成上一回答">
+                    <MenuItem.Icon>
+                        <PathIcon x:Name="RegenerateIcon" Width="16" Height="16"/>
+                    </MenuItem.Icon>
+                </MenuItem>
+            </MenuFlyout>
+        </Button.ContextFlyout>
+        <ToolTip.Tip>
+            <ToolTip Classes="desktop-hint" Padding="8,5" CornerRadius="4" FontSize="12">
+                <TextBlock x:Name="HintText" TextWrapping="Wrap" MaxWidth="240"/>
+            </ToolTip>
+        </ToolTip.Tip>
+        <Grid Width="23" Height="23" IsHitTestVisible="False">
+            <PathIcon x:Name="Microphone" Data="{StaticResource FluentMicrophone}" Width="22" Height="22"/>
+            <PathIcon x:Name="ReviewIcon" Data="{StaticResource FluentEdit}" Width="22" Height="22" IsVisible="False"/>
+            <PathIcon x:Name="DropIcon" Data="{StaticResource FluentAttach}" Width="22" Height="22" IsVisible="False"/>
+            <PathIcon x:Name="SendIcon" Data="{StaticResource FluentSend}" Width="22" Height="22" IsVisible="False"/>
+            <PathIcon x:Name="CloseIcon" Width="15" Height="15" IsVisible="False"
+                      Data="M2,3 L3,2 L6,5 L9,2 L10,3 L7,6 L10,9 L9,10 L6,7 L3,10 L2,9 L5,6 Z"/>
+            <fa:ProgressRing x:Name="ProcessingRing" Width="18" Height="18" IsIndeterminate="True" IsVisible="False"
+                             Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}"/>
+            <Border x:Name="StopIcon" Width="12" Height="12" CornerRadius="2" IsVisible="False"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" Background="{DynamicResource TextOnAccentFillColorPrimaryBrush}"/>
+        </Grid>
+    </Button>
+</Window>

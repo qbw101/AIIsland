@@ -15,6 +15,10 @@ public partial class ClassCountdownSettings : ObservableObject
     private bool _showCountdown = true;
 
     [ObservableProperty]
+    [property: JsonPropertyName("followClassIslandAppearance")]
+    private bool _followClassIslandAppearance = true;
+
+    [ObservableProperty]
     [property: JsonPropertyName("fontSize")]
     private double _fontSize = 14;
 }

@@ -99,7 +99,12 @@ public class GenerateAiNotificationAction : ActionBase<GenerateAiNotificationSet
         }
         catch (Exception ex)
         {
-            Logger.Error(ex, "AI 智能生成并提醒失败");
+            // 接口报错、超时、密钥缺失都属于外部原因，界面上已经用通知说明了，
+            // 日志记警告即可，避免把用户配置问题当成插件缺陷上报。
+            if (AIRequestFailureClassifier.IsExternalFailure(ex))
+                Logger.Warn($"AI 智能生成并提醒未完成: {ex.Message}");
+            else
+                Logger.Error(ex, "AI 智能生成并提醒失败");
             await notifier.ShowAutomationNotificationAsync(
                 string.IsNullOrWhiteSpace(Settings.NotificationTitle)
                     ? "AIIsland 智能提醒"
@@ -131,7 +136,10 @@ public class GenerateAiNotificationAction : ActionBase<GenerateAiNotificationSet
         }
         catch (Exception ex)
         {
-            Logger.Error(ex, "自动化自定义指令 AI 调用失败");
+            if (AIRequestFailureClassifier.IsExternalFailure(ex))
+                Logger.Warn($"自动化自定义指令 AI 调用未完成: {ex.Message}");
+            else
+                Logger.Error(ex, "自动化自定义指令 AI 调用失败");
             return FormatCustomPromptError(ex);
         }
     }

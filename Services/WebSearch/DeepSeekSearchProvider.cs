@@ -71,6 +71,7 @@ internal sealed class DeepSeekSearchProvider : IWebSearchProvider
 
             var tokens = SearchResultFilter.Tokenize(query);
             var items = new List<WebSearchItem>();
+            var seenUrls = new HashSet<string>(StringComparer.Ordinal);
             var dropped = 0;
 
             foreach (var item in results.EnumerateArray())
@@ -87,7 +88,7 @@ internal sealed class DeepSeekSearchProvider : IWebSearchProvider
                     NullIfEmpty(ReadString(item, "date")),
                     tokens);
 
-                if (accepted is null) { dropped++; continue; }
+                if (accepted is null || !seenUrls.Add(accepted.Url)) { dropped++; continue; }
 
                 items.Add(accepted);
                 if (items.Count >= Math.Max(1, maxResults)) break;

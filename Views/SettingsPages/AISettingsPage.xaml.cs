@@ -409,7 +409,7 @@ public partial class AISettingsPage : SettingsPageBase
         // ---- 版本号 ----
         _versionLabel = this.FindControl<TextBlock>("VersionLabel");
         if (_versionLabel != null)
-            _versionLabel.Text = $"v{ReadManifestVersion()}";
+            _versionLabel.Text = $"v{ReadProductVersion()}";
 
         // ---- 外部插件授权管理 ----
         _defaultAuthTrustedSwitch = this.FindControl<ToggleSwitch>("DefaultAuthTrustedSwitch");
@@ -569,7 +569,7 @@ public partial class AISettingsPage : SettingsPageBase
 
             content.Children.Add(new TextBlock
             {
-                Text = "这个开关只在你开启联网搜索，并且 OpenSERP 没有有效结果、或网页抓不开时才会触发。",
+                Text = "开启联网搜索后，AI 可自主调用 DeepSeek 官方搜索；开启网页抓取时也可自主调用 DeepSeek Fetch，无需等待普通联网失败。普通联网失败时仍可自动兜底。",
                 TextWrapping = TextWrapping.Wrap
             });
 
@@ -584,8 +584,9 @@ public partial class AISettingsPage : SettingsPageBase
 
             content.Children.Add(new TextBlock
             {
-                Text = "正常的搜索与抓取都在自建服务或本地完成，不会产生这笔费用；" +
-                       "关闭本开关后也不再发起任何 DeepSeek 请求。价格以 DeepSeek 官方最新公布为准。",
+                Text = "普通搜索和本地抓取不产生这笔工具费用；AI 主动选择或自动兜底的 DeepSeek 工具请求按成功请求计费，" +
+                       "失败、无结果或超时不计费。关闭本开关后不再发起 DeepSeek 搜索/Fetch 请求，对话接口不受影响。" +
+                       "价格以 DeepSeek 官方最新公布为准。",
                 TextWrapping = TextWrapping.Wrap,
                 Opacity = 0.75,
                 FontSize = 12
@@ -593,7 +594,7 @@ public partial class AISettingsPage : SettingsPageBase
 
             var dialog = new ContentDialog
             {
-                Title = "启用 DeepSeek 官方联网兜底？",
+                Title = "允许 AI 自主使用 DeepSeek 官方联网？",
                 Content = content,
                 PrimaryButtonText = "同意并启用",
                 CloseButtonText = "取消",
@@ -609,13 +610,13 @@ public partial class AISettingsPage : SettingsPageBase
         }
     }
 
-    /// <summary>费用明细：两列四行，列出官方单价、免计费情形与常见用量换算。</summary>
+    /// <summary>费用明细：两列五行，列出官方最新单价、免计费情形、触发条件与常见用量换算。</summary>
     private static Control BuildDeepSeekCostTable()
     {
         var grid = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("Auto,*"),
-            RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto"),
+            RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto,Auto"),
             ColumnSpacing = 18,
             RowSpacing = 8
         };
@@ -644,10 +645,11 @@ public partial class AISettingsPage : SettingsPageBase
             grid.Children.Add(valueBlock);
         }
 
-        AddRow(0, "每次成功请求", "约 0.005 元（搜索与抓取同价，官方 0.75 美元 / 千次）", emphasize: true);
-        AddRow(1, "不计费", "空结果、无正文、请求失败");
-        AddRow(2, "触发条件", "OpenSERP 无有效结果，或网页抓取失败时");
-        AddRow(3, "参考用量", "每天 10 次 ≈ 每月 1.5 元；每天 30 次 ≈ 每月 4.5 元");
+        AddRow(0, "每次成功请求", "约 0.005 元（官方 5 元 / 千次，搜索与抓取同价）", emphasize: true);
+        AddRow(1, "不计费", "请求失败、搜索无结果、抓取无正文、超时");
+        AddRow(2, "触发条件", "AI 主动选择，或普通搜索与抓取失败后自动兜底");
+        AddRow(3, "服务端联网", "模型调用内由服务端触发的搜索已免工具费；本插件直接调用 Search/Fetch 接口，仍按上表计费");
+        AddRow(4, "参考用量", "每天 10 次 ≈ 每月 1.5 元；每天 30 次 ≈ 每月 4.5 元");
 
         return grid;
     }
@@ -679,7 +681,7 @@ public partial class AISettingsPage : SettingsPageBase
                 (int)(_webSearchMaxResultsBox?.Value ?? 5),
                 (int)(_webSearchTimeoutBox?.Value ?? 8));
 
-            var (openSerpOk, openSerpText) = await TestOpenSerpAsync(service, config);
+            var (openSerpOk, openSerpText) = await TestSearchChainAsync(service, config);
             var allOk = openSerpOk;
             var parts = new List<string> { openSerpText };
 
@@ -707,7 +709,8 @@ public partial class AISettingsPage : SettingsPageBase
     }
 
     /// <summary>测试 OpenSERP 通道。返回「是否可用」与一句可直接展示的结论。</summary>
-    private static async Task<(bool Ok, string Text)> TestOpenSerpAsync(
+    /// <summary>测试检索链：OpenSERP 无有效结果时会自动落到站点 Tavily，提示里显示实际命中的提供者。</summary>
+    private static async Task<(bool Ok, string Text)> TestSearchChainAsync(
         WebSearchService service, WebSearchConfig config)
     {
         using var cts = new CancellationTokenSource(
@@ -716,11 +719,11 @@ public partial class AISettingsPage : SettingsPageBase
         var outcome = await service.SearchWithConfigAsync("上海理工大学", config, cts.Token);
 
         if (!outcome.Success)
-            return (false, $"OpenSERP 失败：{outcome.Error}");
+            return (false, $"检索失败：{outcome.Error}");
 
         return outcome.Items.Count == 0
-            ? (false, "OpenSERP 无结果")
-            : (true, $"OpenSERP 正常（{outcome.Items.Count} 条）");
+            ? (false, "检索无结果")
+            : (true, $"{outcome.ProviderName} 正常（{outcome.Items.Count} 条）");
     }
 
     /// <summary>
@@ -900,8 +903,13 @@ public partial class AISettingsPage : SettingsPageBase
 
     private void WireTextBoxAutoSave(TextBox? textBox)
     {
-        if (textBox != null)
-            textBox.LostFocus += (_, _) => AutoSaveSettings();
+        if (textBox == null) return;
+        // Observe focus through the Avalonia property; the CLR LostFocus accessor can have a different signature in the host.
+        textBox.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == InputElement.IsFocusedProperty && !textBox.IsFocused)
+                AutoSaveSettings();
+        };
     }
 
     private void WireNumericAutoSave(NumericUpDown? numericBox)
@@ -1292,9 +1300,27 @@ public partial class AISettingsPage : SettingsPageBase
             await using var stream = await files[0].OpenReadAsync();
             using var reader = new System.IO.StreamReader(stream, System.Text.Encoding.UTF8);
             var json = await reader.ReadToEndAsync();
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                await ShowConfigResultDialogAsync(
+                    "导入配置失败",
+                    "选中的文件是空的，请选择有效的 AIIsland 配置文件。");
+                return;
+            }
 
-            var imported = System.Text.Json.JsonSerializer.Deserialize<AISettings>(json,
-                new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            AISettings? imported;
+            try
+            {
+                imported = System.Text.Json.JsonSerializer.Deserialize<AISettings>(json,
+                    new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                await ShowConfigResultDialogAsync(
+                    "导入配置失败",
+                    "选中的文件不是有效的 AIIsland 配置文件。");
+                return;
+            }
 
             if (imported == null)
             {
@@ -1315,7 +1341,8 @@ public partial class AISettingsPage : SettingsPageBase
         }
         catch (Exception ex)
         {
-            Logger.Error($"导入配置失败: {ex.Message}");
+            // 用户选错文件属于可预期的操作失误，记警告即可，不必上报为错误
+            Logger.Warn($"导入配置失败: {ex.Message}");
             await ShowConfigResultDialogAsync(
                 "导入配置失败",
                 $"无法导入配置：{ex.Message}");
@@ -1667,13 +1694,15 @@ public partial class AISettingsPage : SettingsPageBase
     {
         AutoSaveSettings();
         var wizard = new WelcomeWizard(_settings);
+        var owner = this.VisualRoot as Avalonia.Controls.Window;
         wizard.WizardCompleted += settings =>
         {
             _settings = settings;
             ApplySettingsToControls();
-            AutoSaveSettings();
+            if (AutoSaveSettings()) wizard.EnableAgentIntroduction();
+            else wizard.ShowSaveFailure();
         };
-        if (this.VisualRoot is Avalonia.Controls.Window owner)
+        if (owner != null)
             _ = wizard.ShowDialog(owner);
         else
             wizard.Show();
@@ -1743,20 +1772,11 @@ public partial class AISettingsPage : SettingsPageBase
         return System.IO.Path.Combine(pluginDir, "Data");
     }
 
-    /// <summary>从 manifest.yml 读取 version 字段</summary>
-    private static string ReadManifestVersion()
+    private static string ReadProductVersion()
     {
-        try
-        {
-            var dllPath = Assembly.GetExecutingAssembly().Location;
-            var pluginDir = System.IO.Path.GetDirectoryName(dllPath) ?? ".";
-            var manifestPath = System.IO.Path.Combine(pluginDir, "manifest.yml");
-            if (!System.IO.File.Exists(manifestPath)) return "?.?.?";
-            var text = System.IO.File.ReadAllText(manifestPath);
-            var match = System.Text.RegularExpressions.Regex.Match(text, @"^version:\s*(.+)$", System.Text.RegularExpressions.RegexOptions.Multiline);
-            return match.Success ? match.Groups[1].Value.Trim() : "?.?.?";
-        }
-        catch { return "?.?.?"; }
+        var assembly = typeof(AISettingsPage).Assembly;
+        return assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+', 2)[0]
+            ?? assembly.GetName().Version?.ToString() ?? "?.?.?";
     }
 
     private static void OpenFolder(string path)

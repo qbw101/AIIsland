@@ -67,7 +67,11 @@ public partial class AIChatService
 
     /// <summary>按设置拼装联网提示：关闭抓取时不提 web_fetch，避免模型调用不存在的工具。</summary>
     private string BuildWebSearchHint()
-        => EnableWebFetch ? WebSearchSystemHint + WebFetchSystemHint : WebSearchSystemHint;
+        => WebSearchSystemHint + (EnableWebFetch ? WebFetchSystemHint : "")
+           + (IsDeepSeekToolsAvailable ? "已启用 DeepSeek 官方联网，你可自主调用 deepseek_search 直接搜索，"
+               + (EnableWebFetch ? "或 deepseek_fetch 直接读取公开网页，" : "")
+               + "这些调用按成功请求计费、失败与空结果不计费，必要时用于补充或核验普通搜索，不要无意义重复请求。" : "")
+           + "搜索结果可能不相关或过时，回答前检查主体、日期和来源。天气问题缺少城市时先询问，不能把搜索站点默认城市当作用户位置。";
 
     /// <summary>
     /// 检索完成后的收尾指令。思考型模型在「还想再搜」时容易只输出思考过程、不给正文，
@@ -93,8 +97,12 @@ public partial class AIChatService
     /// <summary>DeepSeek 官方抓取兜底；为 null 表示未初始化，本地失败时直接降级。</summary>
     internal WebFetch.DeepSeekFetchProvider? DeepSeekFetch { get; set; }
 
+    /// <summary>站点内置 Tavily 抓取：本地抓不到时的第一道兜底，不需要 API Key。</summary>
+    internal WebFetch.TavilyExtractProvider? TavilyExtract { get; set; }
+
     /// <summary>当前是否具备联网能力（开关已开且至少配置了一个搜索提供者）。</summary>
     internal bool IsWebSearchAvailable => WebSearch?.IsAvailable == true;
+    internal bool IsDeepSeekToolsAvailable => WebSearch?.IsDeepSeekAvailable == true;
 
     /// <summary>带联网能力的非流式对话。与流式入口共用工具循环。</summary>
     internal Task<AIChatToolResult> ChatWithWebSearchAsync(
@@ -117,11 +125,12 @@ public partial class AIChatService
         CancellationToken ct,
         bool throwOnError,
         bool? enableDeepThinking = null,
-        ThinkingEffort? thinkingEffort = null)
+        ThinkingEffort? thinkingEffort = null,
+        bool bypassCache = false)
     {
         ArgumentNullException.ThrowIfNull(onUpdate);
         return RunWebToolConversationAsync(systemPrompt, userMessage, onUpdate, temperature, ct, throwOnError,
-            enableDeepThinking, thinkingEffort);
+            enableDeepThinking, thinkingEffort, bypassCache);
     }
 
     private async Task<AIChatToolResult> RunWebToolConversationAsync(
@@ -132,7 +141,8 @@ public partial class AIChatService
         CancellationToken ct,
         bool throwOnError,
         bool? enableDeepThinking,
-        ThinkingEffort? thinkingEffort)
+        ThinkingEffort? thinkingEffort,
+        bool bypassCache = false)
     {
         var search = WebSearch;
         var snapshot = CreateToolSnapshot(temperature, enableDeepThinking, thinkingEffort);
@@ -143,8 +153,8 @@ public partial class AIChatService
                 return await DegradeAsync(systemPrompt, userMessage, temperature, ct, throwOnError,
                     enableDeepThinking, thinkingEffort).ConfigureAwait(false);
 
-            var plain = await ChatStreamResponseAsync(systemPrompt, userMessage, onUpdate!, temperature, ct,
-                enableDeepThinking, thinkingEffort).ConfigureAwait(false);
+            var plain = await ChatStreamResponseCoreAsync(systemPrompt, userMessage, onUpdate!, temperature, ct,
+                enableDeepThinking, thinkingEffort, image: null, bypassCache: bypassCache).ConfigureAwait(false);
             return new AIChatToolResult(plain.Content, plain.Reasoning, false, Array.Empty<WebSearchItem>());
         }
 

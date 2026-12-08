@@ -8,8 +8,9 @@
     xmlns:models="clr-namespace:ClassIsland.AISmartClass.Models">
     <ScrollViewer DataContext="{Binding RelativeSource={RelativeSource FindAncestor, AncestorType=local:HomeworkEstimateSettingsControl}}">
         <StackPanel Spacing="12" Margin="8">
-            <TextBlock Text="字体大小" FontWeight="Bold"/>
-            <Grid ColumnDefinitions="*,160">
+            <ToggleSwitch Content="跟随 ClassIsland 外观" IsChecked="{Binding Settings.FollowClassIslandAppearance, Mode=TwoWay}"/>
+            <TextBlock Text="使用 ClassIsland 的字体、字重、正文和次要字号；关闭后可单独调整此组件的字号。" TextWrapping="Wrap" Opacity="0.7"/>
+            <Grid ColumnDefinitions="*,160" IsVisible="{Binding !Settings.FollowClassIslandAppearance}">
                 <TextBlock Text="正文字号" VerticalAlignment="Center"/>
                 <Slider Grid.Column="1" Minimum="10" Maximum="24"
                         TickFrequency="1" IsSnapToTickEnabled="True"

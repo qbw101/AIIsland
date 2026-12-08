@@ -52,6 +52,11 @@ public partial class TelemetrySettings : ObservableObject
     [property: JsonPropertyName("includeLogTail")]
     private bool _includeLogTail = true;
 
+    /// <summary>附加自动上报的脱敏问题与正文，默认关闭。</summary>
+    [ObservableProperty]
+    [property: JsonPropertyName("autoUploadAgentConversation")]
+    private bool _autoUploadAgentConversation;
+
     /// <summary>匿名设备 ID，首次启动自动生成，用于统计去重。不包含任何硬件或账号信息。</summary>
     [ObservableProperty]
     [property: JsonPropertyName("installId")]

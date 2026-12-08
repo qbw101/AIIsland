@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace ClassIsland.AISmartClass.Services;
 
-/// <summary>Describes external plugins whose data AIIsland can read.</summary>
+/// <summary>Describes external plugins AIIsland can access with the user's authorization.</summary>
 public static class PluginIntegrationService
 {
     public const string BirthdayIslandId = "PikaBoo0.birthdayisland";
@@ -15,20 +15,20 @@ public static class PluginIntegrationService
     private static readonly PluginDefinition[] Definitions =
     {
         new(BirthdayIslandId, "BirthdayIsland（生日显示插件）",
-            "读取今日生日名单，用于智能每日简报中的生日祝福", "birthday",
+            "读取今日生日并用于每日简报，岛上助手也可经确认编辑生日名单", "birthday",
             new[] { "BirthdayIsland.Services.BirthdayDataService" }),
         new(DutyListId, "值日生名单",
-            "读取今日值日生名单，用于每日简报和放学总结", "duty",
+            "读取今日值日生名单，岛上助手也可经确认编辑值日轮换项目", "duty",
             new[] { "DutyListPlugin.Plugin" }),
         new(DutyIslandId, "DutyIsland",
-            "读取当前值日计划，用于每日简报和放学总结", "duty",
+            "读取当前值日计划，岛上助手也可经确认编辑值日表项目名单", "duty",
             new[]
             {
                 "DutyIsland.Interface.Services.IDutyPlanService",
                 "DutyIsland.Interface.Services.IPublicDutyPlanService"
             }),
         new(ExtraIslandId, "ExtraIsland",
-            "读取值日组件中的人员信息，用于每日简报和放学总结", "duty",
+            "读取当前值日人员，岛上助手也可经确认编辑值日轮换名单", "duty",
             new[] { "ExtraIsland.Components.OnDuty", "ExtraIsland.Plugin" })
     };
 

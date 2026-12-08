@@ -8,7 +8,7 @@ namespace ClassIsland.AISmartClass.Services;
 
 /// <summary>
 /// 一次 AI 调用的完整结果：正文 + 思考过程。
-/// 思考过程只有开启深度思考且厂商返回 <c>reasoning_content</c> 时才有内容。
+/// 思考过程来自接口返回的 <c>reasoning_content</c>。
 /// </summary>
 public readonly record struct AIChatResponse(string Content, string Reasoning)
 {
@@ -86,7 +86,17 @@ public partial class AIChatService : IDisposable
         AIRequestDiagnostics? Diagnostics);
 
     // ===== 可配置属性 =====
-    public string Endpoint { get; set; } = "https://api.deepseek.com/chat/completions";
+    private string _endpoint = "https://api.deepseek.com/chat/completions";
+
+    /// <summary>
+    /// 接口地址。赋值时自动裁剪空白并补全协议头，避免用户只填
+    /// <c>api.xxx.com/v1/chat/completions</c> 时发送阶段抛 “invalid request URI”。
+    /// </summary>
+    public string Endpoint
+    {
+        get => _endpoint;
+        set => _endpoint = EndpointUrl.Normalize(value);
+    }
     public string ApiKey { get; set; } = "";
     public string Model { get; set; } = "deepseek-chat";
     public int ToneStyle { get; set; } = 1;     // 0=活泼，1=标准，2=严肃
@@ -301,7 +311,25 @@ public partial class AIChatService : IDisposable
                 effort);
         }
 
-        // 1. API Key 缺失 → 降级或抛出异常
+        // 1. 接口地址 / API Key 缺失 → 降级或抛出异常
+        if (string.IsNullOrWhiteSpace(snapshot.Endpoint))
+        {
+            const string reason = "接口地址未配置，请在设置中填写完整地址（例如 https://api.deepseek.com/chat/completions）";
+            if (throwOnError)
+            {
+                await LogInvocationAsync(
+                    scenario, systemPrompt, userMessage, "", "错误", false,
+                    snapshot.Model, reason).ConfigureAwait(false);
+                throw new InvalidOperationException(reason);
+            }
+
+            var endpointFallback = _fallback.GetErrorPhraseFromReason("未配置接口地址，请在设置中填写");
+            await LogInvocationAsync(
+                scenario, systemPrompt, userMessage, endpointFallback, "本地降级", false,
+                snapshot.Model, "未配置接口地址").ConfigureAwait(false);
+            return new AIChatResponse(endpointFallback, "");
+        }
+
         if (string.IsNullOrWhiteSpace(snapshot.ApiKey))
         {
             if (throwOnError)
@@ -452,6 +480,7 @@ public partial class AIChatService : IDisposable
     /// <summary>流式响应的一个增量片段：正文、思考过程或工具调用分片。</summary>
     private readonly record struct AIChatStreamChunk(string Content, string Reasoning)
     {
+        public string? FinishReason { get; init; }
         /// <summary>本轮的工具调用增量；非空表示模型正在请求调用工具。</summary>
         public IReadOnlyList<ChatToolCallDelta> ToolCallDeltas { get; init; } =
             Array.Empty<ChatToolCallDelta>();
@@ -495,7 +524,7 @@ public partial class AIChatService : IDisposable
     /// </summary>
     /// <param name="onUpdate">增量回调。注意它在线程池线程上执行，UI 场景请自行切回 UI 线程。</param>
     /// <param name="image">可选图片，随用户消息一起发送。</param>
-    public async Task<AIChatResponse> ChatStreamResponseAsync(
+    public Task<AIChatResponse> ChatStreamResponseAsync(
         string systemPrompt,
         string userMessage,
         Action<AIChatStreamUpdate> onUpdate,
@@ -504,6 +533,13 @@ public partial class AIChatService : IDisposable
         bool? enableDeepThinking = null,
         ThinkingEffort? thinkingEffort = null,
         VisionImage? image = null)
+        => ChatStreamResponseCoreAsync(systemPrompt, userMessage, onUpdate, temperature, ct,
+            enableDeepThinking, thinkingEffort, image, bypassCache: false);
+
+    internal async Task<AIChatResponse> ChatStreamResponseCoreAsync(
+        string systemPrompt, string userMessage, Action<AIChatStreamUpdate> onUpdate,
+        double temperature, CancellationToken ct, bool? enableDeepThinking,
+        ThinkingEffort? thinkingEffort, VisionImage? image, bool bypassCache)
     {
         if (onUpdate == null) throw new ArgumentNullException(nameof(onUpdate));
 
@@ -535,7 +571,7 @@ public partial class AIChatService : IDisposable
                 TimeoutSeconds,
                 Math.Max(0, CacheMinutes),
                 Math.Clamp(MaxRetries, 0, 5),
-                EnableCache,
+                EnableCache && !bypassCache,
                 temperature >= 0 ? temperature : GetTemperature(),
                 thinkingEnabled,
                 effort);

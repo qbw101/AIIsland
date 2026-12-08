@@ -55,10 +55,15 @@ public sealed class WindowsSystemContextService
         DailyWeatherForecast? Tomorrow);
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(5) };
+    private readonly HttpClient _http;
     private static readonly JsonSerializerOptions XiaomiJsonOptions = new()
     {
         PropertyNameCaseInsensitive = true
     };
+
+    public WindowsSystemContextService() : this(Http) { }
+
+    internal WindowsSystemContextService(HttpClient http) => _http = http;
 
     public Task<MusicTrack?> GetCurrentMusicAsync(CancellationToken ct = default)
     {
@@ -119,9 +124,13 @@ public sealed class WindowsSystemContextService
 
         try
         {
-            Logger.Info("[天气] 请求小米天气城市编码");
-            var locationJson = await Http.GetStringAsync(BuildXiaomiLocationUri(latitude, longitude), ct);
-            var locationKey = ParseXiaomiLocationKey(locationJson);
+            var locationKey = location.CityId;
+            if (string.IsNullOrWhiteSpace(locationKey))
+            {
+                Logger.Info("[天气] 请求小米天气城市编码");
+                var locationJson = await _http.GetStringAsync(BuildXiaomiLocationUri(latitude, longitude), ct);
+                locationKey = ParseXiaomiLocationKey(locationJson);
+            }
             if (string.IsNullOrWhiteSpace(locationKey))
             {
                 Logger.Warn("[天气] 小米天气未能匹配当前位置的城市编码");
@@ -129,7 +138,7 @@ public sealed class WindowsSystemContextService
             }
 
             Logger.Info($"[天气] 小米天气城市编码获取成功：{locationKey}，请求当前天气");
-            var weatherJson = await Http.GetStringAsync(
+            var weatherJson = await _http.GetStringAsync(
                 BuildXiaomiWeatherUri(latitude, longitude, locationKey), ct);
             var weather = ParseXiaomiWeather(weatherJson, location);
             if (weather == null)
@@ -142,10 +151,15 @@ public sealed class WindowsSystemContextService
                         $"温度={weather.TemperatureC:0.#}°C，预警={weather.Alerts.Count}");
             return weather;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             Logger.Info("[天气] 小米天气请求已取消");
             throw;
+        }
+        catch (OperationCanceledException)
+        {
+            Logger.Warn("[天气] 小米天气请求超时，本次继续生成不包含天气的提醒");
+            return null;
         }
         catch (Exception ex)
         {

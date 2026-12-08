@@ -511,14 +511,15 @@ public partial class AIChatService
         }
         catch (InvalidOperationException ex)
         {
-            Logger.Error($"自然语言解析 AI 请求失败: {ex.Message}");
+            // 接口报错/未配置密钥属于外部原因，用户侧已有错误提示
+            Logger.Warn($"自然语言解析 AI 请求失败: {ex.Message}");
             result.Success = false;
             result.ErrorMessage = ex.Message;
             return result;
         }
         catch (JsonException ex)
         {
-            Logger.Error($"自然语言解析返回格式无效: {ex.Message}");
+            Logger.Warn($"自然语言解析返回格式无效: {ex.Message}");
             result.Success = false;
             result.ErrorMessage = "AI 返回的提醒格式无效，请重试或换一种表述";
             return result;
@@ -635,7 +636,8 @@ public partial class AIChatService
         }
         catch (InvalidOperationException ex)
         {
-            Logger.Error($"作业解析 AI 请求失败: {ex.Message}");
+            // 接口报错/未配置密钥属于外部原因，用户侧已有错误提示
+            Logger.Warn($"作业解析 AI 请求失败: {ex.Message}");
             var error = BuildHomeworkParseErrorMessage(ex, rawResponse);
             return await TryFallbackToRuleParserAsync(
                 input,
@@ -647,7 +649,7 @@ public partial class AIChatService
         }
         catch (JsonException ex)
         {
-            Logger.Error($"作业解析返回格式无效: {ex.Message}");
+            Logger.Warn($"作业解析返回格式无效: {ex.Message}");
             var error = BuildHomeworkParseErrorMessage(ex, rawResponse);
             return await TryFallbackToRuleParserAsync(
                 input,

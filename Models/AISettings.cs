@@ -192,8 +192,10 @@ public partial class AISettings : ObservableObject
     // 单次检索超时秒数（3-30），与 AI 请求超时相互独立
 
     /// <summary>
-    /// 是否允许在 OpenSERP 没有有效结果、或网页抓取失败时改用 DeepSeek 官方接口兜底。
-    /// 复用 AI 对话的 API Key，按成功请求计费（约 5 元/千次），默认关闭。
+    /// 是否允许模型自主使用 DeepSeek 官方搜索/Fetch，并在普通联网失败时兜底。
+    /// 复用 AI 对话的 API Key，按成功请求计费（官方 5 元/千次，约 0.005 元/次），
+    /// 失败、空结果和超时不计费；官方自 2026-11-18 起只对模型调用内的服务端搜索免工具费，
+    /// 本插件直接调用 Search/Fetch 接口，因此仍按次计费。默认关闭。
     /// </summary>
     [ObservableProperty]
     [property: JsonPropertyName("enableDeepSeekSearchFallback")]

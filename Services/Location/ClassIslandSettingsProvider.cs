@@ -24,14 +24,22 @@ public sealed class ClassIslandSettingsProvider : ILocationProvider
     private readonly Func<string> _getInstallDirectory;
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(5) };
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+    private readonly HttpClient _http;
+    private readonly SemaphoreSlim _cityLookupGate = new(1, 1);
+    private CityCoordinates? _cachedCity;
 
     public ClassIslandSettingsProvider(Func<string> getInstallDirectory)
+        : this(getInstallDirectory, Http) { }
+
+    internal ClassIslandSettingsProvider(Func<string> getInstallDirectory, HttpClient http)
     {
         _getInstallDirectory = getInstallDirectory;
+        _http = http;
     }
 
     public async Task<GeoLocation?> GetLocationAsync(CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         var path = ResolveSettingsPath();
         Logger.Info($"[天气] 读取 ClassIsland 定位设置；路径={path ?? "未找到"}");
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
@@ -42,15 +50,15 @@ public sealed class ClassIslandSettingsProvider : ILocationProvider
 
         try
         {
-            await using var stream = File.OpenRead(path);
-            var document = await JsonSerializer.DeserializeAsync<JsonDocument>(stream, cancellationToken: ct);
-            if (document?.RootElement.ValueKind != JsonValueKind.Object)
+            JsonElement root;
+            await using (var stream = File.OpenRead(path))
+                root = await JsonSerializer.DeserializeAsync<JsonElement>(stream, cancellationToken: ct).ConfigureAwait(false);
+            if (root.ValueKind != JsonValueKind.Object)
             {
                 Logger.Info("ClassIsland 设置文件格式无效，无法解析为 JSON 对象");
                 return null;
             }
 
-            var root = document.RootElement;
             var source = GetIntOrDefault(root, "WeatherLocationSource", 0);
             var cityName = GetStringOrDefault(root, "CityName", "").Trim();
 
@@ -58,7 +66,7 @@ public sealed class ClassIslandSettingsProvider : ILocationProvider
             if (source == 1)
             {
                 if (!TryGetDouble(root, "WeatherLatitude", out var lat) ||
-                    !TryGetDouble(root, "WeatherLongitude", out var lon))
+                    !TryGetDouble(root, "WeatherLongitude", out var lon) || !IsValidCoordinate(lat, lon))
                 {
                     Logger.Info("ClassIsland 坐标定位模式未找到 WeatherLatitude/WeatherLongitude");
                     return null;
@@ -90,7 +98,7 @@ public sealed class ClassIslandSettingsProvider : ILocationProvider
                 return null;
             }
 
-            var cityLocation = await ResolveCityLocationAsync(cityId, ct);
+            var cityLocation = await ResolveCityLocationAsync(cityId, ct).ConfigureAwait(false);
             if (cityLocation == null)
             {
                 Logger.Info($"无法通过 CityId 解析城市坐标: {cityId}");
@@ -99,10 +107,11 @@ public sealed class ClassIslandSettingsProvider : ILocationProvider
 
             var location = new GeoLocation
             {
-                Latitude = cityLocation.Value.Latitude,
-                Longitude = cityLocation.Value.Longitude,
-                Address = string.IsNullOrWhiteSpace(cityName) ? cityLocation.Value.Name : cityName,
-                Provider = $"{DisplayName} · 城市选择"
+                Latitude = cityLocation.Latitude,
+                Longitude = cityLocation.Longitude,
+                Address = string.IsNullOrWhiteSpace(cityName) ? cityLocation.Name : cityName,
+                Provider = $"{DisplayName} · 城市选择",
+                CityId = cityLocation.Id
             };
             Logger.Info($"[天气] 已解析 ClassIsland 城市定位：{location.Address}，" +
                         $"坐标=({location.Latitude:F4}, {location.Longitude:F4})");
@@ -122,23 +131,25 @@ public sealed class ClassIslandSettingsProvider : ILocationProvider
     /// <summary>
     /// 通过小米天气 location/city/info 接口把 CityId 解析为经纬度。
     /// </summary>
-    private static async Task<(double Latitude, double Longitude, string Name)?> ResolveCityLocationAsync(
-        string cityId, CancellationToken ct)
+    private async Task<CityCoordinates?> ResolveCityLocationAsync(string cityId, CancellationToken ct)
     {
+        await _cityLookupGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            if (_cachedCity is { } cached && string.Equals(cached.Id, cityId, StringComparison.OrdinalIgnoreCase))
+                return cached;
+
             var encodedKey = Uri.EscapeDataString(cityId);
             var uri = $"https://weatherapi.market.xiaomi.com/wtr-v3/location/city/info?locationKey={encodedKey}&locale=zh_cn";
             Logger.Info($"[天气] 请求小米城市坐标；CityId={cityId}");
-            var json = await Http.GetStringAsync(uri, ct);
+            var json = await _http.GetStringAsync(uri, ct).ConfigureAwait(false);
             var cities = JsonSerializer.Deserialize<CityInfo[]>(json, JsonOptions);
             var city = cities?.FirstOrDefault(c =>
-                string.Equals(c.LocationKey, cityId, StringComparison.OrdinalIgnoreCase) &&
-                c.Status == 0);
+                c is { Status: 0 } && string.Equals(c.LocationKey, cityId, StringComparison.OrdinalIgnoreCase));
 
             if (city == null ||
                 !TryParseDouble(city.Latitude, out var lat) ||
-                !TryParseDouble(city.Longitude, out var lon))
+                !TryParseDouble(city.Longitude, out var lon) || !IsValidCoordinate(lat, lon))
             {
                 Logger.Warn($"[天气] 小米城市坐标响应无效；CityId={cityId}");
                 return null;
@@ -150,17 +161,25 @@ public sealed class ClassIslandSettingsProvider : ILocationProvider
 
             Logger.Info($"[天气] 小米城市坐标解析成功；CityId={cityId}，城市={name}，" +
                         $"坐标=({lat:F4}, {lon:F4})");
-            return (lat, lon, name);
+            return _cachedCity = new CityCoordinates(city.LocationKey!, lat, lon, name);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             throw;
         }
-        catch (Exception ex)
+        catch (OperationCanceledException)
         {
-            Logger.Error(ex, "[天气] 解析 ClassIsland 城市坐标失败");
+            Logger.Warn("[天气] 查询城市坐标超时，将在下次请求时重试");
             return null;
         }
+        catch (Exception ex)
+        {
+            // SSL 握手失败、代理未开启、断网都属于用户网络环境问题，天气会走回退逻辑，
+            // 按警告记录即可，避免把环境问题当成插件缺陷上报。
+            Logger.Warn($"[天气] 解析 ClassIsland 城市坐标失败: {ex.GetType().Name}: {ex.Message}");
+            return null;
+        }
+        finally { _cityLookupGate.Release(); }
     }
 
     /// <summary>
@@ -257,6 +276,9 @@ public sealed class ClassIslandSettingsProvider : ILocationProvider
     private static bool TryParseDouble(string? value, out double result)
         => double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out result);
 
+    private static bool IsValidCoordinate(double latitude, double longitude) =>
+        latitude is >= -90 and <= 90 && longitude is >= -180 and <= 180;
+
     private static string GetStringOrDefault(JsonElement root, string propertyName, string defaultValue)
     {
         if (!root.TryGetProperty(propertyName, out var element))
@@ -281,6 +303,8 @@ public sealed class ClassIslandSettingsProvider : ILocationProvider
 
         return defaultValue;
     }
+
+    private sealed record CityCoordinates(string Id, double Latitude, double Longitude, string Name);
 
     private sealed class CityInfo
     {

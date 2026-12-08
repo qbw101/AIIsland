@@ -242,10 +242,11 @@ public partial class AIChatService
 
     private async IAsyncEnumerable<AIChatStreamChunk> SendStreamRequestAsync(
         IReadOnlyList<ChatMessage> messages, AiRequestSnapshot snapshot, bool enableTools,
-        [EnumeratorCancellation] CancellationToken ct, bool forceNoToolCall = false)
+        [EnumeratorCancellation] CancellationToken ct, bool forceNoToolCall = false,
+        IReadOnlyList<Assistant.Agent.AssistantToolDefinition>? agentTools = null)
     {
         var jsonBody = JsonSerializer.Serialize(
-            BuildChatBody(messages, snapshot, stream: true, enableTools, forceNoToolCall));
+            BuildChatBody(messages, snapshot, stream: true, enableTools, forceNoToolCall, agentTools));
         var content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
 
         using var request = new HttpRequestMessage(HttpMethod.Post, snapshot.Endpoint) { Content = content };
@@ -254,8 +255,11 @@ public partial class AIChatService
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         // 0 表示不设置超时：CancelAfter(0) 会立刻取消，必须跳过
+        var idleTimeout = snapshot.TimeoutSeconds > 0
+            ? TimeSpan.FromSeconds(snapshot.TimeoutSeconds)
+            : Timeout.InfiniteTimeSpan;
         if (snapshot.TimeoutSeconds > 0)
-            timeoutCts.CancelAfter(TimeSpan.FromSeconds(snapshot.TimeoutSeconds));
+            timeoutCts.CancelAfter(idleTimeout);   // 先覆盖连接与等待响应头
         var requestToken = timeoutCts.Token;
 
         using var response = await _http.SendAsync(
@@ -267,13 +271,34 @@ public partial class AIChatService
             await ThrowApiResponseExceptionAsync(response, requestToken).ConfigureAwait(false);
         }
 
+        // 响应头已到：总时长计时关掉，改成“多久没收到新内容”。
+        // 长回答、慢模型或思考时间较长时，不会因为整段超过超时被从中间掐断。
+        if (snapshot.TimeoutSeconds > 0) timeoutCts.CancelAfter(Timeout.InfiniteTimeSpan);
+
         await using var stream = await response.Content.ReadAsStreamAsync(requestToken).ConfigureAwait(false);
         using var reader = new StreamReader(stream, Encoding.UTF8);
 
         var completed = false;
         while (true)
         {
-            var line = await reader.ReadLineAsync(requestToken).ConfigureAwait(false);
+            string? line;
+            if (snapshot.TimeoutSeconds > 0)
+            {
+                try
+                {
+                    line = await reader.ReadLineAsync(requestToken).AsTask()
+                        .WaitAsync(idleTimeout, ct).ConfigureAwait(false);
+                }
+                catch (TimeoutException)
+                {
+                    timeoutCts.Cancel();
+                    throw new TimeoutException($"超过 {snapshot.TimeoutSeconds} 秒没有收到新内容");
+                }
+            }
+            else
+            {
+                line = await reader.ReadLineAsync(requestToken).ConfigureAwait(false);
+            }
             if (line == null) break;
             if (string.IsNullOrWhiteSpace(line)) continue;
             if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
@@ -287,6 +312,7 @@ public partial class AIChatService
 
             var contentChunk = "";
             var reasoningChunk = "";
+            string? finish = null;
             IReadOnlyList<ChatToolCallDelta> toolDeltas = Array.Empty<ChatToolCallDelta>();
             try
             {
@@ -301,6 +327,7 @@ public partial class AIChatService
                         !string.IsNullOrEmpty(finishReason.GetString()))
                     {
                         completed = true;
+                        finish = finishReason.GetString();
                     }
 
                     if (choice.TryGetProperty("delta", out var delta))
@@ -317,11 +344,13 @@ public partial class AIChatService
                 continue;
             }
 
-            if (contentChunk.Length > 0 || reasoningChunk.Length > 0 || toolDeltas.Count > 0)
+            if (contentChunk.Length > 0 || reasoningChunk.Length > 0 || toolDeltas.Count > 0 ||
+                agentTools != null && finish != null)
             {
                 yield return new AIChatStreamChunk(contentChunk, reasoningChunk)
                 {
-                    ToolCallDeltas = toolDeltas
+                    ToolCallDeltas = toolDeltas,
+                    FinishReason = finish
                 };
             }
         }
@@ -372,11 +401,7 @@ public partial class AIChatService
     }
 
     /// <summary>
-    /// 构造 Chat Completions 请求体。对 DeepSeek 系列（含阿里百炼渠道托管的 DeepSeek）额外注入 thinking=disabled。
-    /// DeepSeek（deepseek-flash / deepseek-v4.1-flash 等）默认开启思考模式，会先把思维链写入
-    /// reasoning_content，若 max_tokens 较小，content 可能被挤空，导致流式解析不到
-    /// 任何正文而触发「AI 流式响应内容为空」降级。本插件只需要简短文本，禁用思考模式
-    /// 可获得稳定、更快的 content 输出。
+    /// 构造 Chat Completions 请求体，并按厂商协议写入当前请求的思考设置。
     /// <para>
     /// 消息体由 <see cref="ChatMessage"/> 列表构造：单轮场景是 system + user（可带图），
     /// 工具调用场景会额外追加 assistant(tool_calls) 与 tool(结果) 两条消息。
@@ -384,7 +409,8 @@ public partial class AIChatService
     /// </summary>
     private Dictionary<string, object?> BuildChatBody(
         IReadOnlyList<ChatMessage> messages, AiRequestSnapshot snapshot, bool stream,
-        bool enableTools = false, bool forceNoToolCall = false)
+        bool enableTools = false, bool forceNoToolCall = false,
+        IReadOnlyList<Assistant.Agent.AssistantToolDefinition>? agentTools = null)
     {
         var body = new Dictionary<string, object?>
         {
@@ -407,7 +433,16 @@ public partial class AIChatService
         // 传 forceNoToolCall 强制作答。消息里已有 tool 结果时必须继续携带 tools 定义，
         // 否则严格实现会判「有 tool 消息却没有 tools」直接 400。
         // web_fetch 可以在设置里单独关掉，关闭时只下发 web_search。
-        ToolRequestBuilder.Apply(body, enableTools, forceNoToolCall, enableFetch: EnableWebFetch);
+        if (agentTools != null)
+        {
+            if (agentTools.Count > 0) body["tools"] = agentTools.Select(t => new
+            {
+                type = "function", function = new { name = t.Name, description = t.Description, parameters = t.Parameters }
+            }).ToArray();
+            if (agentTools.Count > 0 && forceNoToolCall) body["tool_choice"] = "none";
+        }
+        else ToolRequestBuilder.Apply(body, enableTools, forceNoToolCall, enableFetch: EnableWebFetch,
+            enableDeepSeek: IsDeepSeekToolsAvailable);
 
         return body;
     }

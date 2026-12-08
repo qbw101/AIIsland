@@ -129,15 +129,19 @@ public partial class ScheduleInsight : ComponentBase<ScheduleInsightSettings>
             var result = await ai.SummarizeTodayStream(schedule.Subjects, snapshot =>
             {
                 if (generation != Interlocked.Read(ref _loadGeneration)) return;
+                // 深度思考阶段只有 reasoning、正文还是空串；空快照不能把「生成中...」冲掉
+                if (string.IsNullOrWhiteSpace(snapshot)) return;
                 Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                 {
                     if (generation == Interlocked.Read(ref _loadGeneration))
                         Summary = snapshot;
                 });
             }, ct);
-            if (generation == Interlocked.Read(ref _loadGeneration) &&
-                !string.IsNullOrWhiteSpace(result))
-                _loadedDate = BusinessTime.Today;
+            if (generation == Interlocked.Read(ref _loadGeneration))
+            {
+                if (!string.IsNullOrWhiteSpace(result)) _loadedDate = BusinessTime.Today;
+                else Summary = "课表分析失败，请稍后刷新";
+            }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception ex)

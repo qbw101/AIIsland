@@ -307,9 +307,12 @@ public partial class SmartClassPanel : ComponentBase<Models.SmartClassPanelSetti
             return;
         }
 
+        TodaySummary = "生成中...";
         var result = await _ai.SummarizeTodayStream(schedule.Subjects, snapshot =>
         {
             if (generation != Interlocked.Read(ref _summaryGeneration)) return;
+            // 深度思考阶段只有 reasoning，正文为空；空快照不能清掉占位文字
+            if (string.IsNullOrWhiteSpace(snapshot)) return;
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
                 if (generation == Interlocked.Read(ref _summaryGeneration))
@@ -317,9 +320,11 @@ public partial class SmartClassPanel : ComponentBase<Models.SmartClassPanelSetti
             });
         }, ct);
         if (generation != Interlocked.Read(ref _summaryGeneration)) return;
-        _todayOverviewLoaded = !_ai.IsFallbackResult(result);
+        _todayOverviewLoaded = !_ai.IsFallbackResult(result) && !string.IsNullOrWhiteSpace(result);
         if (_todayOverviewLoaded)
             _summaryLoadedDate = today;
+        else if (string.IsNullOrWhiteSpace(result))
+            TodaySummary = "课表分析失败，请稍后刷新";
     }
 
     private async Task LoadHomeworkEstimate(CancellationToken ct)
@@ -327,9 +332,11 @@ public partial class SmartClassPanel : ComponentBase<Models.SmartClassPanelSetti
         if (!Settings.ShowHomeworkEstimate) return;
         var generation = Interlocked.Increment(ref _homeworkGeneration);
         var subjects = await GetTodaySubjectNamesAsync(ct);
+        HomeworkEstimate = "生成中...";
         await _ai.EstimateHomeworkLoadStream(subjects, snapshot =>
         {
             if (generation != Interlocked.Read(ref _homeworkGeneration)) return;
+            if (string.IsNullOrWhiteSpace(snapshot)) return;
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
                 if (generation == Interlocked.Read(ref _homeworkGeneration))
@@ -368,6 +375,7 @@ public partial class SmartClassPanel : ComponentBase<Models.SmartClassPanelSetti
         var courseHint = await _ai.GenerateLearningHintStream(context.Scene, context.Focus, snapshot =>
         {
             if (generation != Interlocked.Read(ref _hintGeneration)) return;
+            if (string.IsNullOrWhiteSpace(snapshot)) return;
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
                 if (generation == Interlocked.Read(ref _hintGeneration))
@@ -391,6 +399,7 @@ public partial class SmartClassPanel : ComponentBase<Models.SmartClassPanelSetti
                         context.Scene, courseHint, changes, snapshot =>
                         {
                             if (generation != Interlocked.Read(ref _hintGeneration)) return;
+                            if (string.IsNullOrWhiteSpace(snapshot)) return;
                             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                             {
                                 if (generation == Interlocked.Read(ref _hintGeneration))

@@ -1,0 +1,67 @@
+<UserControl x:Class="ClassIsland.AISmartClass.Controls.IslandAssistant.AssistantReasoningPicker"
+    xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:ClassIsland.AISmartClass.Controls.IslandAssistant"
+    xmlns:controls="clr-namespace:ClassIsland.AISmartClass.Controls">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ControlTheme x:Key="ReasoningThumb" TargetType="Thumb">
+                <Setter Property="Width" Value="28"/><Setter Property="Height" Value="32"/>
+                <Setter Property="Template"><ControlTemplate><Border Background="Transparent"/></ControlTemplate></Setter>
+            </ControlTheme>
+            <ControlTheme x:Key="ReasoningTrackButton" TargetType="RepeatButton">
+                <Setter Property="Focusable" Value="False"/>
+                <Setter Property="Template"><ControlTemplate><Border Background="Transparent"/></ControlTemplate></Setter>
+            </ControlTheme>
+            <ControlTheme x:Key="ReasoningSlider" TargetType="local:AssistantReasoningSlider">
+                <Setter Property="MinHeight" Value="52"/>
+                <Setter Property="Template"><ControlTemplate>
+                    <Grid>
+                        <local:ReasoningSliderSurface x:Name="PART_Surface"/>
+                        <Track x:Name="PART_Track" Margin="8,0" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}"
+                               Value="{TemplateBinding Value, Mode=TwoWay}" Orientation="Horizontal" VerticalAlignment="Center" Height="36">
+                            <Track.DecreaseButton><RepeatButton x:Name="PART_DecreaseButton" Theme="{StaticResource ReasoningTrackButton}"/></Track.DecreaseButton>
+                            <Track.Thumb><Thumb x:Name="PART_Thumb" Theme="{StaticResource ReasoningThumb}"/></Track.Thumb>
+                            <Track.IncreaseButton><RepeatButton x:Name="PART_IncreaseButton" Theme="{StaticResource ReasoningTrackButton}"/></Track.IncreaseButton>
+                        </Track>
+                    </Grid>
+                </ControlTemplate></Setter>
+            </ControlTheme>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <UserControl.Styles>
+        <StyleInclude Source="avares://ClassIsland.AISmartClass/Styles/AssistantUiStyles.axaml"/>
+        <Style Selector="TextBlock.maximum"><Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}"/></Style>
+    </UserControl.Styles>
+    <Button x:Name="ReasoningButton" Classes="quiet" ToolTip.Tip="助手独立思考强度" AutomationProperties.Name="助手思考强度">
+        <StackPanel Classes="icon-label" Orientation="Horizontal" Spacing="5">
+            <TextBlock Text="&#xF1013;" Classes="assistant-font-icon"/>
+            <TextBlock Text="{Binding ButtonLabel}" VerticalAlignment="Center" FontSize="12"/>
+        </StackPanel>
+        <Button.Flyout><Flyout Placement="Top">
+            <Border Classes="reasoning-card" Width="292" Padding="2,0">
+                <Grid>
+                    <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="思考强度" FontSize="12" VerticalAlignment="Center"/>
+                            <Button Grid.Column="1" Content="重置" Classes="quiet" FontSize="11" Click="OnReset" ToolTip.Tip="恢复助手默认：关闭"/>
+                        </Grid>
+                        <TextBlock Text="{Binding LevelLabel}" Classes.maximum="{Binding IsMaximum}" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                        <local:AssistantReasoningSlider x:Name="ReasoningSlider" Minimum="0" Maximum="4" TickFrequency="1" IsSnapToTickEnabled="True"
+                                Value="{Binding Level, Mode=TwoWay}" Theme="{StaticResource ReasoningSlider}" Classes.maximum="{Binding IsMaximum}"
+                                AutomationProperties.Name="思考强度：关闭、自动、低、中、高"/>
+                        <Grid ColumnDefinitions="*,*,*,*,*" Margin="8,-3,8,8">
+                            <TextBlock Text="关闭" FontSize="11" HorizontalAlignment="Left"/>
+                            <TextBlock Grid.Column="1" Text="自动" FontSize="11" HorizontalAlignment="Center"/>
+                            <TextBlock Grid.Column="2" Text="低" FontSize="11" HorizontalAlignment="Center"/>
+                            <TextBlock Grid.Column="3" Text="中" FontSize="11" HorizontalAlignment="Center"/>
+                            <TextBlock Grid.Column="4" Text="高" FontSize="11" HorizontalAlignment="Right"/>
+                        </Grid>
+                        <TextBlock Text="{Binding Description}" MinHeight="32" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                        <TextBlock Text="仅影响助手 · 下次提问或重新生成生效" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                    </StackPanel>
+                    <controls:ToastHostControl x:Name="Toast" VerticalAlignment="Bottom" HorizontalAlignment="Right"/>
+                </Grid>
+            </Border>
+        </Flyout></Button.Flyout>
+    </Button>
+</UserControl>

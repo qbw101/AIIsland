@@ -27,7 +27,11 @@ public static class ApiConnectionTester
     }
 
     /// <summary>发送真实 API 请求测试连通性</summary>
-    public static async Task<Result> TestAsync(string endpoint, string apiKey, string model, double temperature = 1.0)
+    public static Task<Result> TestAsync(string endpoint, string apiKey, string model, double temperature = 1.0)
+        => TestAsync(endpoint, apiKey, model, CancellationToken.None, temperature);
+
+    internal static async Task<Result> TestAsync(string endpoint, string apiKey, string model,
+        CancellationToken cancellationToken, double temperature = 1.0)
     {
         try
         {
@@ -46,8 +50,8 @@ public static class ApiConnectionTester
             using var request = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = content };
             request.Headers.TryAddWithoutValidation("Authorization", $"Bearer {apiKey}");
 
-            var response = await http.SendAsync(request);
-            var responseText = await response.Content.ReadAsStringAsync();
+            using var response = await http.SendAsync(request, cancellationToken);
+            var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
 
             if (response.IsSuccessStatusCode)
                 return new Result(true, $"连接成功！\n模型: {model}\nAPI 返回正常");
@@ -55,6 +59,7 @@ public static class ApiConnectionTester
             var shortText = responseText.Length > 300 ? responseText[..300] + "..." : responseText;
             return new Result(false, $"API 返回错误 ({response.StatusCode})\n{shortText}");
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (TaskCanceledException)
         {
             return new Result(false, "连接超时，请检查 API 地址是否正确");

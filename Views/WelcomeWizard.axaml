@@ -7,11 +7,10 @@
     xmlns:controls="clr-namespace:ClassIsland.AISmartClass.Controls"
     mc:Ignorable="d"
     Title="欢迎使用 AIIsland"
-    Width="820" Height="640"
+    Width="820" Height="672"
     MinWidth="760" MinHeight="600"
     CanResize="False"
     WindowStartupLocation="CenterOwner"
-    SystemDecorations="Full"
     Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
     FontFamily="Microsoft YaHei,Segoe UI,sans-serif">
 
@@ -27,6 +26,13 @@
             <Setter Property="Opacity" Value="0.4"/>
         </Style>
         <StyleInclude Source="avares://ClassIsland.AISmartClass/Styles/StableButtonStyles.axaml"/>
+        <Style Selector="ToggleSwitch.deepseek-web-switch">
+            <Setter Property="KnobTransitions">
+                <Transitions>
+                    <DoubleTransition Property="Canvas.Left" Duration="0:0:0.2" Easing="CubicEaseOut"/>
+                </Transitions>
+            </Setter>
+        </Style>
         <!-- 选择卡片按钮 -->
         <Style Selector="Button.wizard-choice">
             <Setter Property="HorizontalContentAlignment" Value="Left"/>
@@ -546,10 +552,9 @@
                 </Border>
 
                 <!-- 步骤 4A：高级手填 -->
-                <Border x:Name="Page4Manual" Padding="48,34" Opacity="0" IsVisible="False">
+                <Border x:Name="Page4Manual" Padding="48,52,48,34" Opacity="0" IsVisible="False">
                     <StackPanel Spacing="14" Width="420" HorizontalAlignment="Center">
                         <StackPanel Spacing="7" HorizontalAlignment="Center" Margin="0,0,0,4">
-                            <TextBlock Text="第二步" Classes="section-eyebrow" HorizontalAlignment="Center"/>
                             <TextBlock Text="填三行就好" Classes="page-title" HorizontalAlignment="Center"/>
                             <TextBlock Text="填写完成后点击「测试连接」，验证通过再继续，可避免后续排查问题。"
                                        Classes="page-subtitle" TextAlignment="Center" MaxWidth="380"/>
@@ -601,6 +606,26 @@
                                     Classes="link" Click="OnManualVisionDetectClicked"/>
                         </Grid>
 
+                        <!-- 只有接口地址是 DeepSeek 官方时才出现：一次开关同时打开官方搜索与抓取 -->
+                        <Border x:Name="ManualDeepSeekWebPanel" IsVisible="False"
+                                Padding="10,8" CornerRadius="6"
+                                Background="{DynamicResource ControlFillColorSecondaryBrush}">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="DeepSeek 官方联网" FontSize="12.5" FontWeight="Medium"
+                                               Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                                    <TextBlock Text="让 AI 自己搜索、读取网页；失败与空结果不计费，成功一次约 0.005 元。"
+                                               FontSize="11" LineHeight="16" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource TextFillColorTertiaryBrush}"/>
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" x:Name="ManualDeepSeekWebSwitch"
+                                              Classes="deepseek-web-switch"
+                                              VerticalAlignment="Center"
+                                              OffContent="关" OnContent="开"
+                                              IsCheckedChanged="OnDeepSeekWebToggled"/>
+                            </Grid>
+                        </Border>
+
                         <Border Height="1" Margin="0,4"
                                 Background="{DynamicResource CardStrokeColorDefaultBrush}"/>
 
@@ -625,11 +650,10 @@
                 </Border>
 
                 <!-- 步骤 4B：推荐平台 -->
-                <Border x:Name="Page4Recommended" Padding="50,38,50,12" Opacity="0" IsVisible="False">
+                <Border x:Name="Page4Recommended" Padding="50,30,50,10" Opacity="0" IsVisible="False">
                     <!-- Stretch + MaxWidth：宽度由窗口决定，绝不随输入框内容变化 -->
                     <Grid RowDefinitions="Auto,*" MaxWidth="720" HorizontalAlignment="Stretch">
                         <StackPanel Grid.Row="0" Spacing="6" Margin="0,0,0,12">
-                            <TextBlock Text="第二步" Classes="section-eyebrow"/>
                             <TextBlock Text="挑一个平台，粘一次 Key" Classes="page-title"/>
                             <TextBlock Text="地址和模型会自动填好。不确定就选第一个，之后都能改。"
                                        Classes="page-subtitle" MaxWidth="560" HorizontalAlignment="Left"/>
@@ -641,7 +665,7 @@
                                     Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                                     BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                                     BorderThickness="1" CornerRadius="10" Padding="12,10">
-                                <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
+                                <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
                                     <TextBlock Text="推荐平台" Classes="field-label" Margin="4,0,0,0"/>
                                     <ListBox x:Name="PlatformListBox" Grid.Row="1"
                                              Background="Transparent" BorderThickness="0"
@@ -682,6 +706,18 @@
                                         <TextBlock Text="＋ 都不是？手动填写地址" FontSize="12.5"
                                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                                     </Button>
+
+                                    <!-- 底部推荐：DeepSeek 官方 API 自带搜索与抓取，更省心 -->
+                                    <Border Grid.Row="3" Padding="10,8" CornerRadius="6"
+                                            Background="{DynamicResource ControlFillColorSecondaryBrush}">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="推荐使用 DeepSeek 官方 API" FontSize="11.5" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
+                                            <TextBlock Text="自带搜索和网页抓取，不用另配搜索服务；失败不计费，成功约 0.005 元/次，更稳定。"
+                                                       FontSize="11" LineHeight="16" TextWrapping="Wrap"
+                                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                        </StackPanel>
+                                    </Border>
                                 </Grid>
                             </Border>
 
@@ -742,6 +778,26 @@
                                         <TextBox x:Name="RecommendedKeyBox" PasswordChar="*" FontSize="13.5"
                                                  Watermark="粘贴到这里，只存在本机"/>
                                     </StackPanel>
+
+                                    <!-- 只有接口地址是 DeepSeek 官方时才出现：一次开关同时打开官方搜索与抓取 -->
+                                    <Border x:Name="RecommendedDeepSeekWebPanel" IsVisible="False"
+                                            Padding="10,8" CornerRadius="6"
+                                            Background="{DynamicResource ControlFillColorSecondaryBrush}">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                            <StackPanel Spacing="2" VerticalAlignment="Center">
+                                                <TextBlock Text="DeepSeek 官方联网" FontSize="12.5" FontWeight="Medium"
+                                                           Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                                                <TextBlock Text="让 AI 自己搜索、读取网页；失败与空结果不计费，成功一次约 0.005 元。"
+                                                           FontSize="11" LineHeight="16" TextWrapping="Wrap"
+                                                           Foreground="{DynamicResource TextFillColorTertiaryBrush}"/>
+                                            </StackPanel>
+                                            <ToggleSwitch Grid.Column="1" x:Name="RecommendedDeepSeekWebSwitch"
+                                                          Classes="deepseek-web-switch"
+                                                          VerticalAlignment="Center"
+                                                          OffContent="关" OnContent="开"
+                                                          IsCheckedChanged="OnDeepSeekWebToggled"/>
+                                        </Grid>
+                                    </Border>
 
                                     <Border Height="1" Margin="0,2"
                                             Background="{DynamicResource CardStrokeColorDefaultBrush}"/>
@@ -864,12 +920,69 @@
                     </StackPanel>
                 </Border>
 
-                <!-- 步骤 6：贴心提醒与插件授权 -->
+                <!-- 步骤 6：选择功能范围 -->
+                <Border x:Name="PageFeatureScope" Padding="48,34" Opacity="0" IsVisible="False">
+                    <StackPanel Spacing="14" Width="460" HorizontalAlignment="Center">
+                        <StackPanel Spacing="7" HorizontalAlignment="Center" Margin="0,0,0,6">
+                            <TextBlock Text="第四步" Classes="section-eyebrow" HorizontalAlignment="Center"/>
+                            <TextBlock Text="要开启哪些功能" Classes="page-title" HorizontalAlignment="Center"/>
+                            <TextBlock Text="只保留对话助手，或连同贴心提醒、播放岛和课堂组件一起用。之后可在设置里随时调整。"
+                                       Classes="page-subtitle" TextAlignment="Center" MaxWidth="430"/>
+                        </StackPanel>
+
+                        <Button x:Name="FeatureAgentBtn" Click="OnFeatureAgentClicked"
+                                HorizontalAlignment="Stretch" Padding="18,15"
+                                HorizontalContentAlignment="Left"
+                                Classes="wizard-choice">
+                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                <Border Classes="choice-bar" Height="42" Margin="0,0,14,0"/>
+                                <StackPanel Grid.Column="1" Spacing="4">
+                                    <TextBlock Text="仅 Agent" FontSize="16" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                                    <TextBlock Text="只保留岛上助手：对话、语音、附件、工作区和工具。所有自动提醒（含播放岛）关闭。"
+                                               FontSize="13" LineHeight="20" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                </StackPanel>
+                                <TextBlock Grid.Column="2" Classes="choice-check"/>
+                            </Grid>
+                        </Button>
+
+                        <Button x:Name="FeatureFullBtn" Click="OnFeatureFullClicked"
+                                HorizontalAlignment="Stretch" Padding="18,15"
+                                HorizontalContentAlignment="Left"
+                                Classes="wizard-choice">
+                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                <Border Classes="choice-bar" Height="42" Margin="0,0,14,0"/>
+                                <StackPanel Grid.Column="1" Spacing="4">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock Text="全量功能" FontSize="16" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+                                        <Border Padding="6,1" CornerRadius="4" VerticalAlignment="Center"
+                                                Background="{DynamicResource ControlFillColorSecondaryBrush}">
+                                            <TextBlock Text="推荐" FontSize="10.5"
+                                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Text="在岛上助手之外，保留贴心提醒、每日简报、播放岛和课堂组件。"
+                                               FontSize="13" LineHeight="20" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                </StackPanel>
+                                <TextBlock Grid.Column="2" Classes="choice-check"/>
+                            </Grid>
+                        </Button>
+
+                        <TextBlock x:Name="FeatureScopeHint" FontSize="12" LineHeight="18"
+                                   TextWrapping="Wrap" TextAlignment="Center"
+                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- 步骤 7：贴心提醒与插件授权 -->
                 <Border x:Name="PagePluginAuth" Padding="48,34" Opacity="0" IsVisible="False"
                         TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}">
                     <StackPanel Spacing="12" Width="520" HorizontalAlignment="Center">
                         <StackPanel Spacing="7" HorizontalAlignment="Center" Margin="0,0,0,6">
-                            <TextBlock Text="第四步" Classes="section-eyebrow" HorizontalAlignment="Center"/>
+                            <TextBlock Text="第五步" Classes="section-eyebrow" HorizontalAlignment="Center"/>
                             <TextBlock Text="设置贴心提醒" Classes="page-title" HorizontalAlignment="Center"/>
                             <TextBlock Text="选择需要的提醒时机和内容。其他插件信息需要单独确认授权。"
                                        Classes="page-subtitle" TextAlignment="Center" MaxWidth="450"/>
@@ -883,11 +996,12 @@
                                 BorderThickness="1" CornerRadius="8" Padding="16,12">
                             <StackPanel Spacing="9">
                                 <TextBlock Text="提醒时机" FontSize="13" FontWeight="SemiBold"/>
-                                <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="14" RowSpacing="7">
+                                <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="14" RowSpacing="7">
                                     <CheckBox x:Name="WizardBeforeSchoolCheckBox" Content="智能每日简报" IsChecked="True"/>
                                     <CheckBox x:Name="WizardBreakStartCheckBox" Grid.Column="1" Content="课间开始" IsChecked="True"/>
                                     <CheckBox x:Name="WizardAfterSchoolCheckBox" Grid.Row="1" Content="最后一节课结束" IsChecked="True"/>
                                     <CheckBox x:Name="WizardClassChangeCheckBox" Grid.Row="1" Grid.Column="1" Content="换课提醒" IsChecked="True"/>
+                                    <CheckBox x:Name="WizardMusicIslandCheckBox" Grid.Row="2" Content="播放音乐时" IsChecked="True"/>
                                 </Grid>
                             </StackPanel>
                         </Border>
@@ -941,7 +1055,7 @@
                                     Background="{DynamicResource ControlFillColorSecondaryBrush}"
                                     HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             <Image x:Name="DoneIcon"
-                                   Source="avares://ClassIsland.AISmartClass/icon/ok-wizard.png"
+                                   Source="avares://ClassIsland.AISmartClass/icon/ok-wizard.webp"
                                    Width="88" Height="88" Stretch="Uniform"
                                    RenderOptions.BitmapInterpolationMode="HighQuality"
                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -982,6 +1096,8 @@
                 <Button x:Name="SkipBtn" Content="这步先跳过" FontSize="13" Padding="12,6"
                         Classes="link"
                         Click="OnSkipClicked" IsVisible="False"/>
+                <controls:WelcomeGuideButton x:Name="AgentIntroductionButton" Content="检查并体验岛上助手" FontSize="13" Padding="12,6"
+                                             Click="OnAgentIntroductionClicked" IsVisible="False"/>
                 <TextBlock Grid.Column="1" Text=" " x:Name="StepLabel"
                            FontSize="12.5"
                            Foreground="{DynamicResource TextFillColorTertiaryBrush}"

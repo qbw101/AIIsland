@@ -15,8 +15,14 @@ namespace ClassIsland.AISmartClass.Services;
 /// </summary>
 public static class SettingsPageIconPatcher
 {
-    private const string SettingsPageId = "aisettings.aisettingspage";
     private const string SettingsGlyph = "\ue006";
+
+    /// <summary>插件注册的设置页 ID → 自定义字体字形。新增设置页时在这里补一条。</summary>
+    private static readonly Dictionary<string, string> SettingsPageGlyphs = new()
+    {
+        ["aisettings.aisettingspage"] = SettingsGlyph,
+        ["aisettings.agent"] = SettingsGlyph
+    };
     private const string NotifierGlyph = "\ue007";
     private const string ExamModeGlyph = "\U000F05AF";
 
@@ -75,16 +81,17 @@ public static class SettingsPageIconPatcher
                 .FirstOrDefault();
             if (navigationView == null) return;
 
-            var item = navigationView.MenuItems
-                .OfType<NavigationViewItem>()
-                .FirstOrDefault(x => x.Tag is SettingsPageInfo info && info.Id == SettingsPageId);
-            if (item == null) return;
-
-            item.IconSource = new FontIconSource
+            foreach (var item in navigationView.MenuItems.OfType<NavigationViewItem>())
             {
-                FontFamily = IconFontFamily,
-                Glyph = SettingsGlyph
-            };
+                if (item.Tag is not SettingsPageInfo info || !SettingsPageGlyphs.TryGetValue(info.Id, out var glyph))
+                    continue;
+
+                item.IconSource = new FontIconSource
+                {
+                    FontFamily = IconFontFamily,
+                    Glyph = glyph
+                };
+            }
             Logger.Info("[SettingsPageIconPatcher] AIIsland 设置页图标已替换为自定义 AI_panels 字形");
         }
         catch (Exception ex)

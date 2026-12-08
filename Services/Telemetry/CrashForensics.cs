@@ -1,193 +1,250 @@
-using System.Diagnostics;
+using System.Diagnostics.Eventing.Reader;
+using System.Globalization;
+using System.IO.Compression;
 using System.Text;
+using System.Xml.Linq;
 
 namespace ClassIsland.AISmartClass.Services.Telemetry;
 
-/// <summary>
-/// 崩溃现场取证：ClassIsland 日志尾部、Windows 应用程序事件日志、系统崩溃转储文件。
-/// 全部为只读操作，失败一律静默返回 null，绝不影响插件运行。
-/// </summary>
 internal static class CrashForensics
 {
+    private const int TailBytes = 256 * 1024;
+    private static readonly string[] LogTimestamps =
+        ["yyyy/M/d H:mm:ss", "yyyy/M/d H:mm:ss.FFFFFFF", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm:ss.FFFFFFF"];
     private static string LocalAppData => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-    private static string RoamingAppData => Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
 
-    /// <summary>读取最近一份 ClassIsland 日志的尾部若干行。</summary>
-    public static string? ReadLogTail(DateTimeOffset since, int maxLines = 120, int maxChars = 12000)
+    internal sealed record Evidence(DateTimeOffset OccurredAt, string? EventLog, string? Dumps);
+
+    internal static (DateTimeOffset From, DateTimeOffset Until) RecoveryWindow(
+        DateTimeOffset started, DateTimeOffset lastHeartbeat, DateTimeOffset nextProcessStarted)
     {
-        try
-        {
-            var candidates = new[]
-            {
-                Path.Combine(LocalAppData, "ClassIsland", "Logs"),
-                Path.Combine(RoamingAppData, "ClassIsland", "Logs"),
-                Path.Combine(AppContext.BaseDirectory, "Logs")
-            };
-
-            string? newest = null;
-            var newestTime = DateTime.MinValue;
-
-            foreach (var dir in candidates.Distinct(StringComparer.OrdinalIgnoreCase))
-            {
-                if (!Directory.Exists(dir)) continue;
-                foreach (var file in EnumerateLogFiles(dir))
-                {
-                    var time = File.GetLastWriteTimeUtc(file);
-                    if (time < since.UtcDateTime.AddMinutes(-15)) continue;
-                    if (time <= newestTime) continue;
-                    newestTime = time;
-                    newest = file;
-                }
-            }
-
-            if (newest == null) return null;
-
-            var lines = ReadTailLines(newest, maxLines);
-            if (lines.Count == 0) return null;
-
-            var text = string.Join('\n', lines);
-            if (text.Length > maxChars) text = text[^maxChars..];
-            return $"// {Path.GetFileName(newest)}\n{text}";
-        }
-        catch (Exception ex)
-        {
-            Logger.Info($"[Telemetry] 读取 ClassIsland 日志失败：{ex.Message}");
-            return null;
-        }
+        var from = lastHeartbeat.AddSeconds(-5);
+        if (from < started) from = started;
+        var until = lastHeartbeat.AddMinutes(3);
+        if (until >= nextProcessStarted) until = nextProcessStarted.AddTicks(-1);
+        return (from, until);
     }
 
-    private static IEnumerable<string> EnumerateLogFiles(string dir)
+    internal static Evidence? Collect(DateTimeOffset from, DateTimeOffset until, int processId)
     {
-        var files = new List<string>();
+        if (from > until || processId <= 0) return null;
+        var events = ReadApplicationErrors(from, until, processId);
+        var dumps = ReadCrashDumps(from, until, processId);
+        if (events.Count == 0 && dumps.Count == 0) return null;
 
-        try
-        {
-            files.AddRange(Directory.EnumerateFiles(dir, "*.log", SearchOption.TopDirectoryOnly));
-        }
-        catch
-        {
-            // 目录不可访问
-        }
+        // Windows can write the dump after Event 1000/1026. Prefer the event time when available.
+        var time = events.Count > 0 ? events.Min(item => item.At) : dumps.Min(item => item.At);
+        return new Evidence(time, events.Count == 0 ? null : string.Join("\n\n", events.Select(item => item.Text)),
+            dumps.Count == 0 ? null : string.Join('\n', dumps.Select(item => item.Text)));
+    }
 
-        // 部分版本会把日志放在按日期命名的子目录里
-        try
+    internal static string? ReadLogTail(string pluginConfigDirectory, DateTimeOffset from, DateTimeOffset until)
+    {
+        if (from > until) return null;
+        var config = Directory.GetParent(pluginConfigDirectory)?.Parent;
+        var portableRoot = string.Equals(config?.Name, "Config", StringComparison.OrdinalIgnoreCase)
+            ? config?.Parent?.FullName : null;
+        var locations = new[]
         {
-            foreach (var sub in Directory.EnumerateDirectories(dir).Take(5))
+            portableRoot == null ? null : Path.Combine(portableRoot, "Logs"),
+            Path.Combine(AppContext.BaseDirectory, "data", "Logs"),
+            Path.Combine(AppContext.BaseDirectory, "Logs"),
+            Path.Combine(LocalAppData, "ClassIsland", "Logs"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ClassIsland", "Logs")
+        };
+        var files = locations.OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)
+            .SelectMany(FindLogFiles)
+            .Where(file => file.LastWriteTimeUtc >= from.UtcDateTime)
+            .OrderBy(file => file.LastWriteTimeUtc > until.UtcDateTime)
+            .ThenBy(file => (file.LastWriteTimeUtc - until.UtcDateTime).Duration())
+            .Take(6);
+        foreach (var file in files)
+        {
+            try
             {
-                try
-                {
-                    files.AddRange(Directory.EnumerateFiles(sub, "*.log", SearchOption.TopDirectoryOnly));
-                }
-                catch
-                {
-                    // ignore
-                }
+                using var stream = file.Open(FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                var archive = file.Extension.Equals(".gz", StringComparison.OrdinalIgnoreCase);
+                var partial = !archive && stream.Length > TailBytes;
+                if (partial) stream.Seek(-TailBytes, SeekOrigin.End);
+                using var decompressed = archive ? new GZipStream(stream, CompressionMode.Decompress) : null;
+                using var reader = new StreamReader((Stream?)decompressed ?? stream, Encoding.UTF8);
+                if (partial) reader.ReadLine();
+                var text = FilterLog(reader, from, until);
+                if (text != null) return $"// {file.Name}\n{text}";
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                // A rotation or inaccessible file can leave another candidate readable.
             }
         }
-        catch
-        {
-            // ignore
-        }
+        return null;
+    }
 
+    private static IEnumerable<FileInfo> FindLogFiles(string directory)
+    {
+        FileInfo[] files;
+        try
+        {
+            var folder = new DirectoryInfo(directory);
+            if (!folder.Exists) return [];
+            var datedFolders = folder.GetDirectories().OrderByDescending(item => item.Name).Take(8);
+            files = new[] { folder }.Concat(datedFolders)
+                .SelectMany(item => item.GetFiles("*.log*"))
+                .Where(file => file.Name.EndsWith(".log", StringComparison.OrdinalIgnoreCase)
+                    || file.Name.EndsWith(".log.gz", StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
         return files;
     }
 
-    private static List<string> ReadTailLines(string path, int maxLines)
+    internal static string? FilterLog(TextReader reader, DateTimeOffset from, DateTimeOffset until)
     {
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        const int tailBytes = 64 * 1024;
-        var length = stream.Length;
-        var take = (int)Math.Min(length, tailBytes);
-        stream.Seek(length - take, SeekOrigin.Begin);
-
-        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        var text = reader.ReadToEnd();
-        var lines = text.Replace("\r\n", "\n").Split('\n').ToList();
-
-        // 从文件中间开始读时第一行可能被截断，丢掉
-        if (take < length && lines.Count > 0) lines.RemoveAt(0);
-
-        if (lines.Count > maxLines) lines = lines.Skip(lines.Count - maxLines).ToList();
-        return lines;
-    }
-
-    /// <summary>读取 Windows 应用程序日志中与 ClassIsland 崩溃相关的条目。</summary>
-    public static string? ReadApplicationErrors(DateTimeOffset since, int maxEntries = 3)
-    {
-        if (!OperatingSystem.IsWindows()) return null;
-
-        try
+        var entries = new Queue<string>();
+        var current = new StringBuilder();
+        var fromPlugin = false;
+        var collect = false;
+        var read = 0;
+        while (reader.ReadLine() is { } line)
         {
-            using var log = new EventLog("Application");
-            var entries = log.Entries;
-            var builder = new StringBuilder();
-            var found = 0;
+            read += line.Length + 1;
+            if (read > 16 * 1024 * 1024) return null;
 
-            for (var i = entries.Count - 1; i >= 0 && i >= entries.Count - 800 && found < maxEntries; i--)
+            var parts = line.Split('|', 4);
+            if (parts.Length == 4 && DateTimeOffset.TryParseExact(parts[0], LogTimestamps, CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeLocal, out var time))
             {
-                EventLogEntry entry;
-                try
-                {
-                    entry = entries[i];
-                }
-                catch
-                {
-                    break;
-                }
-
-                if (entry.TimeGenerated < since.LocalDateTime.AddMinutes(-10)) break;
-
-                var source = entry.Source ?? "";
-                if (!source.Contains("Application Error", StringComparison.OrdinalIgnoreCase) &&
-                    !source.Contains(".NET Runtime", StringComparison.OrdinalIgnoreCase) &&
-                    !source.Contains("Windows Error Reporting", StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                var message = entry.Message ?? "";
-                if (!message.Contains("ClassIsland", StringComparison.OrdinalIgnoreCase)) continue;
-
-                builder.AppendLine($"[{entry.TimeGenerated:yyyy-MM-dd HH:mm:ss}] {source} (ID {entry.InstanceId})");
-                builder.AppendLine(Trim(message, 3000));
-                builder.AppendLine();
-                found++;
+                SaveEntry();
+                collect = time >= from && time <= until &&
+                    parts[1] is "Error" or "Fatal" or "Critical" or "ERROR" or "FATAL" or "CRITICAL";
+                fromPlugin = parts[2] == "ClassIsland.AISmartClass" || TelemetryException.IsPluginFrame(parts[2]);
             }
 
-            return found > 0 ? builder.ToString().TrimEnd() : null;
+            if (collect && current.Length < 1800)
+            {
+                var length = Math.Min(line.Length, 1800 - current.Length);
+                current.Append(line, 0, length).Append('\n');
+            }
         }
-        catch (Exception ex)
+        SaveEntry();
+        return entries.Count == 0 ? null : string.Join('\n', entries);
+
+        void SaveEntry()
         {
-            Logger.Info($"[Telemetry] 读取 Windows 事件日志失败：{ex.Message}");
-            return null;
+            if (current.Length == 0) return;
+            var text = current.ToString().TrimEnd();
+            if (fromPlugin || TelemetryException.FindOrigin(text).Plugin != null)
+            {
+                if (entries.Count == 6) entries.Dequeue();
+                entries.Enqueue(text);
+            }
+            current.Clear();
         }
     }
 
-    /// <summary>列出本次会话之后产生的 ClassIsland 崩溃转储文件（只上报路径与时间，不上传文件）。</summary>
-    public static string? DescribeCrashDumps(DateTimeOffset since)
+    private static List<(DateTimeOffset At, string Text)> ReadApplicationErrors(
+        DateTimeOffset from, DateTimeOffset until, int processId)
+    {
+        var events = new List<(DateTimeOffset, string)>();
+        if (!OperatingSystem.IsWindows()) return events;
+        try
+        {
+            var startUtc = from.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
+            var endUtc = until.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
+            var query = "*[System[((Provider[@Name='Application Error'] and EventID=1000) or " +
+                        "(Provider[@Name='.NET Runtime'] and EventID=1026)) and " +
+                        $"TimeCreated[@SystemTime >= '{startUtc}' and @SystemTime <= '{endUtc}']]]";
+            using var reader = new EventLogReader(new EventLogQuery("Application", PathType.LogName, query)
+            {
+                ReverseDirection = true
+            });
+            for (var i = 0; i < 150 && events.Count < 3; i++)
+            {
+                using var record = reader.ReadEvent();
+                if (record == null) break;
+                if (record.TimeCreated is not { } created) continue;
+                var time = new DateTimeOffset(created);
+                if (time < from) break;
+                if (time > until) continue;
+                var provider = record.ProviderName;
+                var text = MatchApplicationEvent(provider, record.Id, record.ProcessId, record.ToXml(), processId);
+                if (text != null) events.Add((time, $"[{time:O}] {provider} (ID {record.Id})\n{text}"));
+            }
+        }
+        catch (Exception ex) when (ex is EventLogException or UnauthorizedAccessException or System.Xml.XmlException or IOException)
+        {
+            // Event log access is optional and dump metadata can still be available.
+        }
+        return events;
+    }
+
+    internal static string? MatchApplicationEvent(string? provider, int eventId, int? executionPid, string xml, int expectedPid)
+    {
+        var eventData = XDocument.Parse(xml).Root?.Elements().FirstOrDefault(element => element.Name.LocalName == "EventData");
+        if (eventData == null) return null;
+        string? Field(string name) => eventData.Elements()
+            .FirstOrDefault(element => (string?)element.Attribute("Name") == name)?.Value;
+
+        if (provider == "Application Error" && eventId == 1000)
+        {
+            var name = Field("AppName");
+            if (!IsClassIslandExecutable(name) ||
+                !TryReadPid(Field("ProcessId"), out var pid) || pid != expectedPid)
+                return null;
+            return $"{name} · {Field("ModuleName")} · {Field("ExceptionCode")}";
+        }
+
+        if (provider != ".NET Runtime" || eventId != 1026 || executionPid != expectedPid) return null;
+        var details = eventData.Elements().FirstOrDefault()?.Value;
+        if (string.IsNullOrWhiteSpace(details)) return null;
+        using var reader = new StringReader(details);
+        var application = reader.ReadLine() ?? "";
+        var separator = application.IndexOfAny([':', '：']);
+        if (separator < 0 || !IsClassIslandExecutable(application[(separator + 1)..].Trim()))
+            return null;
+        return details.Length <= 3000 ? details : details[..3000];
+    }
+
+    private static bool TryReadPid(string? value, out int pid)
+    {
+        if (value?.StartsWith("0x", StringComparison.OrdinalIgnoreCase) == true)
+            return int.TryParse(value.AsSpan(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out pid);
+        return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out pid);
+    }
+
+    private static List<(DateTimeOffset At, string Text)> ReadCrashDumps(
+        DateTimeOffset from, DateTimeOffset until, int processId)
     {
         try
         {
-            var dir = Path.Combine(LocalAppData, "CrashDumps");
-            if (!Directory.Exists(dir)) return null;
-
-            var found = new List<string>();
-            foreach (var file in Directory.EnumerateFiles(dir, "ClassIsland*.dmp", SearchOption.TopDirectoryOnly))
-            {
-                var info = new FileInfo(file);
-                if (info.LastWriteTimeUtc < since.UtcDateTime.AddMinutes(-10)) continue;
-                found.Add($"{info.Name}（{info.Length / 1024 / 1024} MB，{info.LastWriteTime:yyyy-MM-dd HH:mm:ss}）");
-                if (found.Count >= 3) break;
-            }
-
-            return found.Count > 0 ? string.Join('\n', found) : null;
+            var dir = new DirectoryInfo(Path.Combine(LocalAppData, "CrashDumps"));
+            if (!dir.Exists) return [];
+            return dir.EnumerateFiles("ClassIsland*.dmp")
+                .Where(file => IsProcessDump(file.Name, processId)
+                    && file.LastWriteTimeUtc >= from.UtcDateTime && file.LastWriteTimeUtc <= until.UtcDateTime)
+                .OrderByDescending(file => file.LastWriteTimeUtc)
+                .Take(3)
+                .Select(file => (new DateTimeOffset(file.LastWriteTimeUtc), $"{file.Name}（{file.Length / 1024 / 1024} MB）"))
+                .ToList();
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return null;
+            return [];
         }
     }
 
-    private static string Trim(string value, int max) =>
-        value.Length <= max ? value : value[..max] + "…";
+    private static bool IsClassIslandExecutable(string? name) =>
+        string.Equals(name, "ClassIsland.exe", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(name, "ClassIsland.Desktop.exe", StringComparison.OrdinalIgnoreCase);
+
+    internal static bool IsProcessDump(string name, int pid)
+    {
+        var suffix = $".{pid}.dmp";
+        if (!name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) return false;
+        var processName = name[..^suffix.Length];
+        return IsClassIslandExecutable(processName) || IsClassIslandExecutable(processName + ".exe");
+    }
 }

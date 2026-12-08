@@ -32,7 +32,7 @@ internal sealed class OpenSerpSearchProvider : IWebSearchProvider
     /// </summary>
     private static readonly HashSet<string> KnownEngines = new(StringComparer.OrdinalIgnoreCase)
     {
-        "google", "bing", "baidu", "yandex", "duckduckgo", "ecosia"
+        "google", "bing", "baidu", "yandex", "duckduckgo", "ecosia", "tavily"
     };
 
     private readonly HttpClient _http;
@@ -51,6 +51,7 @@ internal sealed class OpenSerpSearchProvider : IWebSearchProvider
 
         var errors = new List<string>();
         var hadValidButEmpty = false;
+        var retriedQuery = false;
 
         foreach (var engine in BuildEngineChain(config))
         {
@@ -69,10 +70,21 @@ internal sealed class OpenSerpSearchProvider : IWebSearchProvider
 
             if (result.Success)
             {
-                // 拿到了响应但一条都不相关：多见于实例缓存了错误内容（实测出现过
-                // 搜「甘雨怎么养」返回 WeTransfer、搜「上海理工大学招生」返回新浪汽车）。
-                // 换引擎再试，比直接告诉模型「没搜到」更有机会救回来。
                 hadValidButEmpty = true;
+                // The report reproduces a Bing intent/recommendation page for short queries.
+                // Retry ONCE with clearer wording before switching engines; judge against the ORIGINAL query.
+                var retryQuery = BuildRetryQuery(query);
+                if (!retriedQuery && retryQuery != null
+                    && TryBuildSearchUri(config.Endpoint, engine, retryQuery, config.EffectiveMaxResults, out var retryUri, out _))
+                {
+                    retriedQuery = true;
+                    var (retry, retryTimedOut) = await SearchEngineAsync(retryUri, usedEngine, config, retryQuery, ct,
+                        relevanceQuery: query).ConfigureAwait(false);
+                    if (retry.Success && retry.Items.Count > 0) return retry;
+                    if (retryTimedOut) break;
+                }
+                // HTTP 成功并不代表存在自然搜索结果：Bing 意图页和推荐位也可能被上游解析为结果。
+                // 一次改写仍无关时才换引擎；不假定缓存或重启可以修好这类页面。
                 errors.Add($"{usedEngine}: 结果与查询无关");
                 Logger.Info($"联网检索无有效结果：引擎={usedEngine} 关键词=\"{query}\"，换引擎重试");
                 continue;
@@ -90,6 +102,16 @@ internal sealed class OpenSerpSearchProvider : IWebSearchProvider
             : WebSearchResponse.Fail(string.Join("；", errors));
     }
 
+    internal static string? BuildRetryQuery(string query)
+    {
+        var trimmed = query.Trim();
+        if (System.Text.RegularExpressions.Regex.IsMatch(trimmed, "^(今天|今日|明天|后天)?天气[？?]?$"))
+            return trimmed.TrimEnd('？', '?') + "预报";
+        if (trimmed.Length is >= 2 and <= 32 && !trimmed.Contains('"') && !trimmed.Contains('“')
+            && !trimmed.Contains(':') && !trimmed.Contains('：')) return "\"" + trimmed + "\"";
+        return null;
+    }
+
     /// <summary>首选引擎 + 一个备选引擎，去重后依次尝试。</summary>
     private static IEnumerable<string> BuildEngineChain(WebSearchConfig config)
     {
@@ -105,7 +127,7 @@ internal sealed class OpenSerpSearchProvider : IWebSearchProvider
 
     /// <summary>向单个引擎发起检索。返回的 <c>TimedOut</c> 用于决定是否值得换引擎重试。</summary>
     private async Task<(WebSearchResponse Response, bool TimedOut)> SearchEngineAsync(
-        Uri uri, string engine, WebSearchConfig config, string query, CancellationToken ct)
+        Uri uri, string engine, WebSearchConfig config, string query, CancellationToken ct, string? relevanceQuery = null)
     {
         var timeoutSeconds = config.EffectiveTimeoutSeconds;
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -121,7 +143,7 @@ internal sealed class OpenSerpSearchProvider : IWebSearchProvider
                 return (WebSearchResponse.Fail(DescribeStatus(response.StatusCode)), false);
 
             var body = await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
-            return (Parse(body, query, config.EffectiveMaxResults), false);
+            return (Parse(body, query, config.EffectiveMaxResults, relevanceQuery), false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -196,7 +218,7 @@ internal sealed class OpenSerpSearchProvider : IWebSearchProvider
     /// 页面样式碎片（标题是数字、摘要里是 CSS）以及与查询毫无关系的条目，全部剔除。
     /// 过滤后为空即视为「没搜到」，由上层回传「无结果」而不是把垃圾当资料。
     /// </summary>
-    internal static WebSearchResponse Parse(string body, string query, int maxResults)
+    internal static WebSearchResponse Parse(string body, string query, int maxResults, string? relevanceQuery = null)
     {
         if (string.IsNullOrWhiteSpace(body))
             return WebSearchResponse.Fail("返回内容为空");
@@ -205,6 +227,8 @@ internal sealed class OpenSerpSearchProvider : IWebSearchProvider
         {
             using var doc = JsonDocument.Parse(body);
 
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                return WebSearchResponse.Fail("返回内容不是 JSON 对象");
             if (doc.RootElement.TryGetProperty("results", out var results) &&
                 results.ValueKind == JsonValueKind.Array)
             {
@@ -215,7 +239,7 @@ internal sealed class OpenSerpSearchProvider : IWebSearchProvider
                     return WebSearchResponse.Fail($"查询词在传输中被损坏（服务端收到「{echo}」）");
                 }
 
-                return WebSearchResponse.Ok(ReadItems(results, query, maxResults));
+                return WebSearchResponse.Ok(ReadItems(results, relevanceQuery ?? query, maxResults));
             }
 
             // 部分错误响应把原因放在 error 字段里
@@ -267,6 +291,7 @@ internal sealed class OpenSerpSearchProvider : IWebSearchProvider
     {
         var tokens = SearchResultFilter.Tokenize(query);
         var items = new List<WebSearchItem>();
+        var seenUrls = new HashSet<string>(StringComparer.Ordinal);
         var dropped = 0;
 
         foreach (var item in results.EnumerateArray())
@@ -282,7 +307,7 @@ internal sealed class OpenSerpSearchProvider : IWebSearchProvider
                 null,
                 tokens);
 
-            if (accepted is null) { dropped++; continue; }
+            if (accepted is null || !seenUrls.Add(accepted.Url)) { dropped++; continue; }
 
             items.Add(accepted);
             if (items.Count >= Math.Max(1, maxResults)) break;

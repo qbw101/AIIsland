@@ -1,0 +1,48 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Default">
+            <SolidColorBrush x:Key="TutorialWindowTintBrush" Color="#66161B21"/>
+            <SolidColorBrush x:Key="TutorialBackdropBrush" Color="#FF10151B"/>
+            <x:Boolean x:Key="TutorialBackdropArtVisible">True</x:Boolean>
+            <SolidColorBrush x:Key="TutorialIslandBackgroundBrush" Color="#E61C2228"/>
+            <SolidColorBrush x:Key="TutorialIslandBorderBrush" Color="#33FFFFFF"/>
+            <SolidColorBrush x:Key="TutorialTipBackgroundBrush" Color="#FF1B2026"/>
+            <SolidColorBrush x:Key="TutorialAccentBorderBrush" Color="#FF65DBFF"/>
+            <SolidColorBrush x:Key="TutorialTipShadowBrush" Color="#8065DBFF"/>
+            <SolidColorBrush x:Key="TutorialTitleBrush" Color="#FF8AE5FF"/>
+            <SolidColorBrush x:Key="TutorialBodyBrush" Color="#B8D2E0EA"/>
+            <SolidColorBrush x:Key="TutorialEmphasisBrush" Color="#FFCDEFFF"/>
+            <SolidColorBrush x:Key="TutorialKeycapBackgroundBrush" Color="#21FFFFFF"/>
+            <SolidColorBrush x:Key="TutorialKeycapBorderBrush" Color="#52FFFFFF"/>
+            <SolidColorBrush x:Key="TutorialKeycapTextBrush" Color="#E6F2FAFF"/>
+            <SolidColorBrush x:Key="TutorialPressedFillBrush" Color="#3D65DBFF"/>
+            <SolidColorBrush x:Key="TutorialPressedBorderBrush" Color="#B3ECFFFF"/>
+            <SolidColorBrush x:Key="TutorialPressedTextBrush" Color="#FFFFFFFF"/>
+            <SolidColorBrush x:Key="TutorialAccentWashBrush" Color="#1F65DBFF"/>
+            <SolidColorBrush x:Key="TutorialProgressIdleBrush" Color="#33FFFFFF"/>
+            <SolidColorBrush x:Key="TutorialProgressDoneBrush" Color="#668AE5FF"/>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="TutorialWindowTintBrush" Color="#66DCDEDE"/>
+            <SolidColorBrush x:Key="TutorialBackdropBrush" Color="#FFC7C9C9"/>
+            <x:Boolean x:Key="TutorialBackdropArtVisible">False</x:Boolean>
+            <SolidColorBrush x:Key="TutorialIslandBackgroundBrush" Color="#FFF0F3F3"/>
+            <SolidColorBrush x:Key="TutorialIslandBorderBrush" Color="#660082A8"/>
+            <SolidColorBrush x:Key="TutorialTipBackgroundBrush" Color="#FFDBDFDF"/>
+            <SolidColorBrush x:Key="TutorialAccentBorderBrush" Color="#FF00A4D7"/>
+            <SolidColorBrush x:Key="TutorialTipShadowBrush" Color="#6600A4D7"/>
+            <SolidColorBrush x:Key="TutorialTitleBrush" Color="#FF005B7D"/>
+            <SolidColorBrush x:Key="TutorialBodyBrush" Color="#FF18546B"/>
+            <SolidColorBrush x:Key="TutorialEmphasisBrush" Color="#FF004966"/>
+            <SolidColorBrush x:Key="TutorialKeycapBackgroundBrush" Color="#FFF3F7F7"/>
+            <SolidColorBrush x:Key="TutorialKeycapBorderBrush" Color="#FF91A9B1"/>
+            <SolidColorBrush x:Key="TutorialKeycapTextBrush" Color="#FF173D4C"/>
+            <SolidColorBrush x:Key="TutorialPressedFillBrush" Color="#FFBDE8F2"/>
+            <SolidColorBrush x:Key="TutorialPressedBorderBrush" Color="#FF008AB5"/>
+            <SolidColorBrush x:Key="TutorialPressedTextBrush" Color="#FF00445F"/>
+            <SolidColorBrush x:Key="TutorialAccentWashBrush" Color="#2200A4D7"/>
+            <SolidColorBrush x:Key="TutorialProgressIdleBrush" Color="#FFAFBEC1"/>
+            <SolidColorBrush x:Key="TutorialProgressDoneBrush" Color="#FF63AFC7"/>
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

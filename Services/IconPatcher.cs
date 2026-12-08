@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
 using System.Reflection;
 using Avalonia.Media;
 using ClassIsland.AISmartClass.Attributes;
@@ -115,8 +116,59 @@ public static class IconPatcher
     }
 
     /// <summary>
+    /// 临时诊断：把注册表里每个组件的图标来源写到插件配置目录，便于在没有日志的环境下定位。
+    /// </summary>
+    public static void WriteDiagnostics(string folder)
+    {
+        try
+        {
+            var registryType = AppDomain.CurrentDomain.GetAssemblies()
+                .SelectMany(a => SafeGetTypes(a))
+                .FirstOrDefault(t => t.Name == "ComponentRegistryService");
+            var registered = registryType?.GetProperty("Registered", BindingFlags.Public | BindingFlags.Static)
+                ?.GetValue(null) as System.Collections.IEnumerable;
+            var lines = new List<string> { $"AIIsland icon diagnostics @ {DateTime.Now:O}" };
+            foreach (var item in registered ?? Array.Empty<object>())
+            {
+                if (item is not ComponentInfo info) continue;
+                var source = info.IconSource;
+                var detail = source switch
+                {
+                    FontIconSource font => $"FontIconSource font={font.FontFamily?.Name} glyph={Describe(font.Glyph)} "
+                                           + $"resolved={CanResolve(font.FontFamily, font.Glyph)}",
+                    null => "null",
+                    _ => source.GetType().Name
+                };
+                lines.Add($"{info.Name} | {info.Guid} | {detail}");
+            }
+            Directory.CreateDirectory(folder);
+            File.WriteAllLines(Path.Combine(folder, "icon-diagnostic.txt"), lines);
+            Logger.Info($"[IconPatcher] 图标诊断已写入 {folder}");
+        }
+        catch (Exception ex)
+        {
+            Logger.Info($"[IconPatcher] 写图标诊断失败: {ex.Message}");
+        }
+    }
+
+    private static string Describe(string? glyph)
+        => string.IsNullOrEmpty(glyph) ? "(empty)" : "U+" + char.ConvertToUtf32(glyph, 0).ToString("X");
+
+    private static bool CanResolve(FontFamily? family, string? glyph)
+    {
+        if (family == null || string.IsNullOrEmpty(glyph)) return false;
+        try
+        {
+            if (!FontManager.Current.TryGetGlyphTypeface(new Typeface(family), out var face)) return false;
+            return face.TryGetGlyph((uint)char.ConvertToUtf32(glyph, 0), out var index) && index != 0;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>
     /// 扫描当前插件程序集中所有带 [AIIslandIcon] 特性的组件类型，
     /// 从其 [ComponentInfo] 读取 GUID，构建 GUID → glyph 映射。
+    /// 所有图标都来自同一个 AIIsland Icons 字体，不再需要按图标切换字体。
     /// </summary>
     private static Dictionary<Guid, string> BuildGlyphMap()
     {

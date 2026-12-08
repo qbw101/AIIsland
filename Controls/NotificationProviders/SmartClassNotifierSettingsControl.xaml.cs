@@ -134,6 +134,7 @@ public partial class SmartClassNotifierSettingsControl : NotificationProviderCon
         Settings.EnableTemperatureReminder = false;
         Settings.EnableWeatherAlertReminder = false;
         Settings.EnableMusicReminder = false;
+        Settings.EnableMusicIsland = false;
         if (_windowsContextTestResult != null)
             _windowsContextTestResult.Text = $"Windows 功能已禁用：{WindowsSystemContextService.GetSupportStatus()}";
     }
@@ -316,8 +317,25 @@ public partial class SmartClassNotifierSettingsControl : NotificationProviderCon
             if (files.Count == 0) return;
 
             await using var stream = await files[0].OpenReadAsync();
-            var imported = await JsonSerializer.DeserializeAsync<List<CustomReminder>>(stream,
-                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            using var reader = new StreamReader(stream, System.Text.Encoding.UTF8);
+            var json = await reader.ReadToEndAsync();
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                SetStatus("导入失败：文件是空的，请选择有效的提醒配置文件。", true);
+                return;
+            }
+
+            List<CustomReminder>? imported;
+            try
+            {
+                imported = JsonSerializer.Deserialize<List<CustomReminder>>(json,
+                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            }
+            catch (JsonException)
+            {
+                SetStatus("导入失败：文件不是有效的 AIIsland 提醒配置。", true);
+                return;
+            }
 
             if (imported == null || imported.Count == 0)
             {
@@ -354,7 +372,8 @@ public partial class SmartClassNotifierSettingsControl : NotificationProviderCon
         }
         catch (Exception ex)
         {
-            Logger.Error($"导入提醒失败: {ex.Message}");
+            // 用户选错文件属于可预期的操作失误，记警告即可，不必上报为错误
+            Logger.Warn($"导入提醒失败: {ex.Message}");
             SetStatus($"导入失败: {ex.Message}", true);
         }
     }

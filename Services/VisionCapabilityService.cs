@@ -34,6 +34,7 @@ public readonly record struct VisionCapabilityInfo(VisionSupport Support, Vision
 
     /// <summary>是否来自真实探测（可以当作可信结论）。</summary>
     public bool IsVerified => Source == VisionCapabilitySource.Detection;
+    public bool IsConfirmedSupported => IsVerified && Support == VisionSupport.Supported;
 
     /// <summary>是否有结论（无论可信与否）。</summary>
     public bool IsKnown => Support != VisionSupport.Unknown;

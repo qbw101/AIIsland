@@ -1,0 +1,462 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:ClassIsland.AISmartClass.Controls"
+        xmlns:fa="using:FluentAvalonia.UI.Controls"
+        x:Class="ClassIsland.AISmartClass.Views.AgentWelcomeWizard"
+        Title="欢迎使用岛上助手" Width="820" Height="672" MinWidth="640" MinHeight="500"
+        WindowStartupLocation="CenterScreen" FontFamily="Microsoft YaHei,Segoe UI,sans-serif"
+        Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="avares://ClassIsland.AISmartClass/Styles/AgentTutorialResources.axaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+    <Window.Styles>
+        <StyleInclude Source="avares://ClassIsland.AISmartClass/Styles/AssistantUiStyles.axaml"/>
+        <!-- 普通窗口背景；教学时挂上 tutorial-acrylic，交给 DWM 做毛玻璃 -->
+        <Style Selector=":is(Window)">
+            <Setter Property="Background" Value="{DynamicResource SolidBackgroundFillColorBaseBrush}"/>
+        </Style>
+        <Style Selector=":is(Window).tutorial-acrylic">
+            <Setter Property="Background" Value="{DynamicResource TutorialWindowTintBrush}"/>
+            <Setter Property="TransparencyBackgroundFallback" Value="{DynamicResource TutorialBackdropBrush}"/>
+            <Setter Property="TransparencyLevelHint" Value="AcrylicBlur, Blur, Transparent"/>
+        </Style>
+        <Style Selector="TextBlock.wizard-title">
+            <Setter Property="FontSize" Value="28"/><Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style Selector="TextBlock.wizard-detail">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
+            <Setter Property="FontSize" Value="13"/><Setter Property="LineHeight" Value="21"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style Selector="TextBlock.wizard-label">
+            <Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style Selector="TabStripItem.wizard-tab">
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="Padding" Value="6,7,6,9"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <ContentPresenter x:Name="TabLabel" Content="{TemplateBinding Content}"
+                                      Padding="{TemplateBinding Padding}" CornerRadius="4"
+                                      Background="Transparent" HorizontalContentAlignment="Center"
+                                      Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="TabStripItem.wizard-tab:pointerover /template/ ContentPresenter#TabLabel">
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}"/>
+        </Style>
+        <Style Selector="TabStripItem.wizard-tab:selected /template/ ContentPresenter#TabLabel">
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style Selector="TextBlock.check-completed">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}"/>
+        </Style>
+        <Style Selector="TextBlock.check-pending">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
+        </Style>
+        <Style Selector="fa|FontIcon.check-status">
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons,Segoe MDL2 Assets"/>
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="Width" Value="16"/>
+            <Setter Property="Height" Value="16"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="fa|FontIcon.check-status.check-completed">
+            <Setter Property="Glyph" Value="&#xE73E;"/>
+            <Setter Property="FontSize" Value="15.75"/>
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}"/>
+        </Style>
+        <Style Selector="fa|FontIcon.check-status.check-pending">
+            <Setter Property="Glyph" Value="&#xF138;"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
+        </Style>
+        <Style Selector="Border.wizard-card">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="16,12"/>
+        </Style>
+        <!-- 快捷键清单里的键帽 -->
+        <Style Selector="Border.keychip">
+            <Setter Property="MinWidth" Value="26"/><Setter Property="Height" Value="26"/>
+            <Setter Property="Padding" Value="7,0"/><Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Background" Value="{DynamicResource ControlFillColorSecondaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BoxShadow" Value="0 1.5 0 0 #1F000000"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="TextBlock.keychip-label">
+            <Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <!-- 教学场景：模拟桌面壁纸 + 聚光 + ClassIsland 教程提示框 -->
+        <Style Selector="TextBlock.tip-title">
+            <Setter Property="Foreground" Value="{DynamicResource TutorialTitleBrush}"/><Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style Selector="TextBlock.tip-subtitle">
+            <Setter Property="Foreground" Value="{DynamicResource TutorialBodyBrush}"/><Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="LineHeight" Value="19"/><Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style Selector="Border.keycap">
+            <Setter Property="Width" Value="80"/><Setter Property="Height" Value="58"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Background" Value="{DynamicResource TutorialKeycapBackgroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource TutorialKeycapBorderBrush}"/><Setter Property="BorderThickness" Value="1.5"/>
+            <Setter Property="BoxShadow" Value="0 4 0 0 #59000000"/>
+        </Style>
+        <Style Selector="Border.keycap.pressed">
+            <Setter Property="Background" Value="{DynamicResource TutorialPressedFillBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource TutorialPressedBorderBrush}"/>
+            <Setter Property="BoxShadow" Value="0 0 22 1 #9965DBFF"/>
+        </Style>
+        <Style Selector="TextBlock.keycap-label">
+            <Setter Property="Foreground" Value="{DynamicResource TutorialKeycapTextBrush}"/><Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Border.keycap.pressed TextBlock.keycap-label">
+            <Setter Property="Foreground" Value="{DynamicResource TutorialPressedTextBrush}"/>
+        </Style>
+        <Style Selector="Border.tutorial-step">
+            <Setter Property="Background" Value="{DynamicResource TutorialProgressIdleBrush}"/>
+        </Style>
+        <Style Selector="Border.tutorial-step.done">
+            <Setter Property="Background" Value="{DynamicResource TutorialProgressDoneBrush}"/>
+        </Style>
+        <Style Selector="Border.tutorial-step.current">
+            <Setter Property="Background" Value="{DynamicResource TutorialAccentBorderBrush}"/>
+        </Style>
+        <!-- 与 ClassIsland sr-accent 教程提示框一致：方角、强调色文字按钮、右下硬阴影 -->
+        <Style Selector="Button.tip-button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/><Setter Property="CornerRadius" Value="0"/>
+            <Setter Property="Height" Value="36"/><Setter Property="Padding" Value="8,4"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Foreground" Value="{DynamicResource TutorialTitleBrush}"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Button.tip-button /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource TutorialTitleBrush}"/>
+        </Style>
+        <Style Selector="Button.tip-button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource TutorialAccentWashBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TutorialEmphasisBrush}"/>
+        </Style>
+        <Style Selector="Button.tip-button:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource TutorialPressedFillBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TutorialPressedTextBrush}"/>
+        </Style>
+        <!-- Use the settings palette on a solid base so the states stay visible over acrylic. -->
+        <Style Selector="Button.tutorial-skip">
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{DynamicResource SolidBackgroundFillColorSecondaryBrush}"
+                            CornerRadius="{TemplateBinding CornerRadius}">
+                        <ContentPresenter x:Name="SkipSurface" Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}"
+                                          Background="{DynamicResource ControlFillColorDefaultBrush}"
+                                          BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1"
+                                          CornerRadius="{TemplateBinding CornerRadius}" Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                          HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Transitions="{x:Null}"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Button.tutorial-skip:pointerover /template/ ContentPresenter#SkipSurface">
+            <Setter Property="Background" Value="{DynamicResource ControlFillColorSecondaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}"/>
+        </Style>
+        <Style Selector="Button.tutorial-skip:pressed /template/ ContentPresenter#SkipSurface">
+            <Setter Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}"/>
+        </Style>
+        <Style Selector="Button.welcome-question">
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Padding" Value="14,9"/>
+            <Setter Property="MinHeight" Value="46"/>
+        </Style>
+    </Window.Styles>
+    <Grid>
+        <Grid x:Name="WizardChrome" RowDefinitions="Auto,*,Auto"
+              Background="{DynamicResource SolidBackgroundFillColorBaseBrush}">
+            <Grid x:Name="WizardHeader" ColumnDefinitions="Auto,*" ColumnSpacing="20" Margin="32,18,32,0">
+                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <Image Source="avares://ClassIsland.AISmartClass/icon.png" Width="22" Height="22"
+                           RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                    <TextBlock Text="岛上助手" Classes="wizard-label" VerticalAlignment="Center"/>
+                </StackPanel>
+                <Grid Grid.Column="1" RowDefinitions="Auto,2" ColumnDefinitions="*,*,*,*" ClipToBounds="True">
+                    <TabStrip x:Name="StepTabs" Grid.ColumnSpan="4" AutomationProperties.Name="向导步骤">
+                        <TabStrip.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Rows="1"/>
+                            </ItemsPanelTemplate>
+                        </TabStrip.ItemsPanel>
+                        <TabStripItem Content="欢迎" Classes="wizard-tab"/>
+                        <TabStripItem Content="配置检查" Classes="wizard-tab"/>
+                        <TabStripItem Content="快捷键" Classes="wizard-tab"/>
+                        <TabStripItem Content="完成" Classes="wizard-tab"/>
+                    </TabStrip>
+                    <Border Grid.Row="1" Grid.ColumnSpan="4" Height="1" VerticalAlignment="Bottom"
+                            Background="{DynamicResource DividerStrokeColorDefaultBrush}" IsHitTestVisible="False"/>
+                    <Border x:Name="TabIndicator" Grid.Row="1" Width="22" HorizontalAlignment="Center"
+                            CornerRadius="1" Background="{DynamicResource AccentFillColorDefaultBrush}" IsHitTestVisible="False"/>
+                </Grid>
+            </Grid>
+
+            <ScrollViewer x:Name="PageScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" ClipToBounds="True">
+                <Panel Margin="32,24,32,24">
+                    <StackPanel x:Name="WelcomePage" Spacing="12" VerticalAlignment="Center">
+                        <TextBlock Text="欢迎使用岛上助手" Classes="wizard-title" HorizontalAlignment="Center"/>
+                        <TextBlock Text="说一句话，查课表、读截图，也能联网找资料。" Classes="wizard-detail"
+                                   HorizontalAlignment="Center" TextAlignment="Center"/>
+                        <ContentControl x:Name="WelcomeDemo" HorizontalContentAlignment="Stretch" Margin="0,8,0,0"/>
+                    </StackPanel>
+                    <StackPanel x:Name="ChecksPage" IsVisible="False" Spacing="10">
+                        <TextBlock Text="使用前检查" Classes="wizard-title"/>
+                        <TextBlock x:Name="CheckSummary" Classes="wizard-detail"/>
+                        <Grid Tag="entrance-group" ColumnDefinitions="*,*" ColumnSpacing="16" Margin="0,4,0,0">
+                            <StackPanel Spacing="8">
+                                <StackPanel x:Name="PendingHeadingRow" Orientation="Horizontal" Spacing="7">
+                                    <fa:FontIcon x:Name="PendingStatusIcon" Classes="check-status check-pending"/>
+                                    <TextBlock x:Name="PendingHeading" Classes="wizard-label check-pending"/>
+                                </StackPanel>
+                                <Border x:Name="PendingEmpty" Classes="wizard-card" Padding="22,20,22,18" IsVisible="False">
+                                    <StackPanel HorizontalAlignment="Center" Spacing="12">
+                                        <Panel Width="148" Height="136">
+                                            <Border Width="124" Height="124" CornerRadius="62" Opacity="0.12"
+                                                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                    Background="{DynamicResource SystemFillColorSuccessBrush}"/>
+                                            <Image x:Name="ChecksPassedImage" Source="avares://ClassIsland.AISmartClass/icon/pass.webp"
+                                                   Width="119" Height="134" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                                        </Panel>
+                                        <TextBlock Text="所有检查项已就绪" FontSize="16" FontWeight="SemiBold"
+                                                   TextAlignment="Center" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
+                                <StackPanel x:Name="PendingChecks" Spacing="8"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Spacing="8">
+                                <StackPanel Orientation="Horizontal" Spacing="7">
+                                    <fa:FontIcon x:Name="CompletedStatusIcon" Classes="check-status check-completed"/>
+                                    <TextBlock x:Name="CompletedHeading" Classes="wizard-label check-completed"/>
+                                </StackPanel>
+                                <TextBlock x:Name="CompletedEmpty" Text="检查通过后会显示在这里。" Classes="wizard-detail" IsVisible="False"/>
+                                <StackPanel x:Name="CompletedChecks" Spacing="8"/>
+                            </StackPanel>
+                        </Grid>
+                        <Expander Header="会话保存与权限" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                            <StackPanel Spacing="6" Margin="0,4,0,0">
+                                <TextBlock x:Name="PermissionSummary" Classes="wizard-detail"/>
+                                <TextBlock Text="修改课表或文件前，助手会显示变更内容，由你确认。" Classes="wizard-detail"/>
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+                    <StackPanel x:Name="ShortcutsPage" IsVisible="False" Spacing="10">
+                        <TextBlock Text="常用快捷键" Classes="wizard-title"/>
+                        <TextBlock x:Name="ShortcutNotice" Classes="wizard-detail"/>
+                        <WrapPanel>
+                            <Button x:Name="ShortcutSettings" Content="更改全局快捷键" Click="OnConfigureShortcuts" Margin="0,0,8,0"/>
+                            <Button x:Name="ReplayTutorial" Content="开始教学" Click="OnReplayTutorial" Margin="0,0,8,0"/>
+                            <Button Content="打开助手试一下" Click="OnPracticeOpen"/>
+                        </WrapPanel>
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="16" Tag="entrance-group" Margin="0,6,0,0">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="组件快捷键" FontSize="17" FontWeight="SemiBold"/>
+                                <TextBlock Text="常用操作" Classes="wizard-detail"/>
+                                <StackPanel x:Name="ComponentShortcutRows" Spacing="6"/>
+                                <TextBlock Text="特殊功能" Classes="wizard-detail" Margin="0,6,0,0"/>
+                                <StackPanel x:Name="ComponentSpecialShortcutRows" Spacing="6"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Spacing="8">
+                                <TextBlock Text="岛上助手窗口内快捷键" FontSize="17" FontWeight="SemiBold"/>
+                                <TextBlock Text="常用操作" Classes="wizard-detail"/>
+                                <StackPanel x:Name="WindowShortcutRows" Spacing="6"/>
+                                <TextBlock Text="特殊功能" Classes="wizard-detail" Margin="0,6,0,0"/>
+                                <StackPanel x:Name="WindowSpecialShortcutRows" Spacing="6"/>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                    <StackPanel x:Name="ExperiencePage" IsVisible="False" Spacing="12" MaxWidth="700" HorizontalAlignment="Stretch">
+                        <StackPanel Spacing="8" HorizontalAlignment="Center">
+                            <Image x:Name="FinishIllustration" Source="avares://ClassIsland.AISmartClass/icon/ok-wizard.webp"
+                                   Width="96" Height="96" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                            <TextBlock Text="完成" Classes="wizard-title" TextAlignment="Center"/>
+                            <TextBlock Text="感谢使用 AIIsland。希望岛上助手让查课表、整理学习任务和日常提问更方便。"
+                                       Classes="wizard-detail" TextAlignment="Center"/>
+                        </StackPanel>
+                        <TextBlock Text="试着问一句" FontSize="18" FontWeight="SemiBold" Margin="0,6,0,0"/>
+                        <TextBlock Text="选择一个问题填入助手，检查后按 Enter 发送。" Classes="wizard-detail"/>
+                        <UniformGrid x:Name="ExperienceQuestions" Columns="2" ColumnSpacing="10" RowSpacing="10"/>
+                        <TextBlock x:Name="ExperienceStatus" Classes="wizard-detail" IsVisible="False"/>
+                        <WrapPanel>
+                            <Button x:Name="ConfigureExampleModel" Content="配置 AI" Click="OnConfigureExampleModel" Margin="0,0,8,0"/>
+                            <Button Content="直接打开助手" Click="OnOpenWithoutPrompt"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Panel>
+            </ScrollViewer>
+
+            <Border x:Name="WizardFooter" Grid.Row="2" Padding="24,14" BorderThickness="0,1,0,0"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+                    <Button Content="稍后体验" Classes="quiet" Click="OnDismiss"/>
+                    <TextBlock x:Name="ActionNotice" Grid.Column="1" Classes="wizard-detail" VerticalAlignment="Center"/>
+                    <Button x:Name="PreviousButton" Grid.Column="2" Content="上一步" Click="OnPrevious"/>
+                    <Button x:Name="NextButton" Grid.Column="3" MinWidth="120" Classes="primary" Click="OnNext"/>
+                </Grid>
+            </Border>
+            <controls:ToastHostControl x:Name="Toast" Grid.Row="1" ZIndex="1"
+                                       HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,28,20"/>
+        </Grid>
+        <Grid x:Name="TutorialOffer" IsVisible="False"
+              Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" KeyboardNavigation.TabNavigation="Cycle">
+            <StackPanel x:Name="TutorialOfferContent" MaxWidth="420" Margin="24" Spacing="16"
+                        HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Image x:Name="TutorialOfferIllustration" Source="avares://ClassIsland.AISmartClass/icon/agent-tutorial-offer.webp"
+                       Width="120" Height="120" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                <TextBlock Text="要观看快捷键教学吗？" Classes="wizard-title" TextAlignment="Center"/>
+                <TextBlock Text="帮助你更快上手并熟悉岛上助手快捷键。&#x0A;更多快捷键可完成后退出查看。"
+                           Classes="wizard-detail" TextAlignment="Center"/>
+                <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
+                    <Button x:Name="SkipTutorialOffer" Content="跳过" MinWidth="96" Click="OnSkipTutorial"/>
+                    <Button x:Name="StartTutorialButton" Content="开始教学" MinWidth="112" Classes="primary" Click="OnConfirmTutorial"/>
+                </StackPanel>
+            </StackPanel>
+        </Grid>
+        <!-- 快捷键教学：ClassIsland 教程样式（壁纸 + 聚光 + 方角提示框 + 教学进行中栏） -->
+        <Grid x:Name="TutorialOverlay" IsVisible="False" Focusable="True"
+              Background="Transparent" KeyboardNavigation.TabNavigation="None" ClipToBounds="True">
+            <!-- 回退背景：系统不支持 AcrylicBlur 时用它模拟毛玻璃；支持时这里会被隐藏，直接透出桌面 -->
+            <Border x:Name="TutorialBackdrop" Background="{DynamicResource TutorialBackdropBrush}" ClipToBounds="True">
+                <Grid x:Name="TutorialBackdropArt" IsVisible="{DynamicResource TutorialBackdropArtVisible}">
+                    <Grid>
+                        <Ellipse Width="700" Height="580" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-220,-240,0,0">
+                            <Ellipse.Fill>
+                                <RadialGradientBrush>
+                                    <GradientStop Color="#E62B9FD6" Offset="0"/>
+                                    <GradientStop Color="#002B9FD6" Offset="1"/>
+                                </RadialGradientBrush>
+                            </Ellipse.Fill>
+                        </Ellipse>
+                        <Ellipse Width="640" Height="540" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-200,-180,0">
+                            <Ellipse.Fill>
+                                <RadialGradientBrush>
+                                    <GradientStop Color="#D65B6FE0" Offset="0"/>
+                                    <GradientStop Color="#005B6FE0" Offset="1"/>
+                                </RadialGradientBrush>
+                            </Ellipse.Fill>
+                        </Ellipse>
+                        <Ellipse Width="760" Height="460" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-10,0,0">
+                            <Ellipse.Fill>
+                                <RadialGradientBrush>
+                                    <GradientStop Color="#B824C7B6" Offset="0"/>
+                                    <GradientStop Color="#0024C7B6" Offset="1"/>
+                                </RadialGradientBrush>
+                            </Ellipse.Fill>
+                        </Ellipse>
+                        <Ellipse Width="600" Height="480" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-170,0,0,-180">
+                            <Ellipse.Fill>
+                                <RadialGradientBrush>
+                                    <GradientStop Color="#B26C4FD0" Offset="0"/>
+                                    <GradientStop Color="#006C4FD0" Offset="1"/>
+                                </RadialGradientBrush>
+                            </Ellipse.Fill>
+                        </Ellipse>
+                        <Ellipse Width="680" Height="520" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-200,-220">
+                            <Ellipse.Fill>
+                                <RadialGradientBrush>
+                                    <GradientStop Color="#9EE89B54" Offset="0"/>
+                                    <GradientStop Color="#00E89B54" Offset="1"/>
+                                </RadialGradientBrush>
+                            </Ellipse.Fill>
+                        </Ellipse>
+                    </Grid>
+                    <!-- 亚克力着色层 -->
+                    <Border Background="#5212171D"/>
+                    <!-- 玻璃高光 -->
+                    <Border>
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                                <GradientStop Color="#1FFFFFFF" Offset="0"/>
+                                <GradientStop Color="#00FFFFFF" Offset="0.52"/>
+                                <GradientStop Color="#12000000" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Border.Background>
+                    </Border>
+                </Grid>
+            </Border>
+            <Grid x:Name="TutorialScene" VerticalAlignment="Center" HorizontalAlignment="Center" RowDefinitions="Auto,Auto">
+                <!-- 复用岛上助手组件本身，教学里的外观与真实组件完全一致；组件在首次教学时创建 -->
+                <Border x:Name="TutorialIsland" Width="560" Padding="2" CornerRadius="12"
+                        Background="{DynamicResource TutorialIslandBackgroundBrush}" BorderBrush="{DynamicResource TutorialIslandBorderBrush}" BorderThickness="1"
+                        BoxShadow="0 10 30 0 #66000000"/>
+                <!-- 提示框：ClassIsland 教程的 sr-accent 样式（方角、2px 强调描边、右下硬阴影） -->
+                <Grid x:Name="TipRoot" Grid.Row="1" Margin="0,10,0,0" HorizontalAlignment="Center" Opacity="0">
+                    <Grid.RenderTransform>
+                        <TranslateTransform Y="12"/>
+                    </Grid.RenderTransform>
+                    <Border Background="{DynamicResource TutorialTipShadowBrush}" Margin="7,7,-7,-7"/>
+                    <Border x:Name="TutorialTip" Width="470" Background="{DynamicResource TutorialTipBackgroundBrush}"
+                            BorderBrush="{DynamicResource TutorialAccentBorderBrush}" BorderThickness="2">
+                        <Grid RowDefinitions="Auto,Auto">
+                            <StackPanel Margin="16,14,16,14" Spacing="10">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                    <Panel Width="68" Height="68" VerticalAlignment="Top">
+                                        <Image x:Name="TutorialStepIllustration" Source="avares://ClassIsland.AISmartClass/icon/agent-tutorial-step.webp"
+                                               Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                                        <Image x:Name="TutorialReplyIllustration" Source="avares://ClassIsland.AISmartClass/icon/pass.webp"
+                                               Stretch="Uniform" IsVisible="False" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                                    </Panel>
+                                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                        <TextBlock x:Name="TipTitle" Classes="tip-title" Text="按住说话"/>
+                                        <TextBlock x:Name="TipSubtitle" Classes="tip-subtitle"/>
+                                    </StackPanel>
+                                </Grid>
+                                <StackPanel x:Name="TipProgress" Orientation="Horizontal" Spacing="0"/>
+                                <Panel x:Name="TipActionRow" Height="60">
+                                    <StackPanel x:Name="KeycapHost" Orientation="Horizontal" Spacing="10"
+                                                HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    <Border x:Name="AutoStepChip" IsVisible="False" HorizontalAlignment="Center"
+                                            VerticalAlignment="Center" Padding="12,7" CornerRadius="4"
+                                            Background="{DynamicResource TutorialAccentWashBrush}" BorderBrush="{DynamicResource TutorialProgressDoneBrush}" BorderThickness="1">
+                                        <TextBlock x:Name="AutoStepText" Text="自动进行" Foreground="{DynamicResource TutorialTitleBrush}" FontSize="12.5"/>
+                                    </Border>
+                                </Panel>
+                            </StackPanel>
+                            <StackPanel x:Name="TipFooter" Grid.Row="1" IsVisible="False">
+                                <Border Height="1" Background="{DynamicResource TutorialProgressIdleBrush}"/>
+                                <Button x:Name="FinishButton" Content="完成" Classes="tip-button" Click="OnFinishTutorial"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Grid>
+        </Grid>
+        <Button x:Name="SkipTutorial" Classes="tutorial-skip"
+                HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="12"
+                IsVisible="{Binding #TutorialOverlay.IsVisible}" Focusable="False" IsTabStop="False"
+                Content="教学进行中…　跳过 »" Click="OnSkipTutorial"/>
+        <controls:ToastHostControl x:Name="TutorialShortcutToast"
+                                   HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,28,20">
+            <controls:ToastHostControl.Styles>
+                <Style Selector="Button">
+                    <Setter Property="Focusable" Value="False"/>
+                </Style>
+            </controls:ToastHostControl.Styles>
+        </controls:ToastHostControl>
+    </Grid>
+</Window>

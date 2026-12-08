@@ -1,0 +1,38 @@
+<Window x:Class="ClassIsland.AISmartClass.Views.AssistantScreenshotReview"
+        xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="预览截图" Width="760" Height="560" MinWidth="530" MinHeight="340"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+        Foreground="{DynamicResource TextFillColorPrimaryBrush}" FontFamily="Segoe UI, Microsoft YaHei UI">
+    <Window.Styles>
+        <StyleInclude Source="avares://ClassIsland.AISmartClass/Styles/AssistantUiStyles.axaml"/>
+    </Window.Styles>
+    <Grid RowDefinitions="Auto,*,Auto" Margin="16" RowSpacing="12">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <StackPanel VerticalAlignment="Center" Spacing="3">
+                <TextBlock x:Name="CaptureInfo" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="EditHint" IsVisible="False" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                <Button Content="裁剪" Click="OnCrop" Classes="quiet"/>
+                <Button Content="遮挡" Click="OnMask" Classes="quiet"/>
+                <Button Content="标注" Click="OnMark" Classes="quiet"/>
+            </StackPanel>
+        </Grid>
+        <Border Grid.Row="1" Padding="1" CornerRadius="8" BorderThickness="1"
+                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" ClipToBounds="True">
+            <Grid x:Name="PreviewSurface" Background="Transparent" ClipToBounds="True">
+                <Image x:Name="PreviewImage" Stretch="Uniform" IsHitTestVisible="False" AutomationProperties.Name="待发送的截图"/>
+                <Canvas IsHitTestVisible="False">
+                    <Border x:Name="Selection" IsVisible="False" BorderBrush="#FFFFB900" BorderThickness="2"/>
+                </Canvas>
+            </Grid>
+        </Border>
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <Button Content="重新截图" Click="OnRetake" HorizontalAlignment="Left"/>
+            <Button Grid.Column="1" Content="取消" Click="OnCancel"/>
+            <Button Grid.Column="2" Content="加入附件" Click="OnAdd" Classes="primary"/>
+        </Grid>
+    </Grid>
+</Window>

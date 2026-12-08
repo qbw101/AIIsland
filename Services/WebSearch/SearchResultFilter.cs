@@ -1,10 +1,12 @@
 using System.Text.RegularExpressions;
+using System.Text;
+using System.Net;
 
 namespace ClassIsland.AISmartClass.Services.WebSearch;
 
 /// <summary>
 /// 搜索结果质量过滤。自建 OpenSERP 实测会返回三类垃圾：广告位、页面解析残留
-/// （标题为数字、摘要为 CSS）、以及与查询毫无关系的条目（疑似实例缓存了错误内容）。
+/// （标题为数字、摘要为 CSS）、以及与查询毫无关系的推荐或意图改写条目。
 /// 各搜索提供者共用这套规则，避免一边过滤一边漏。
 /// </summary>
 internal static class SearchResultFilter
@@ -15,6 +17,8 @@ internal static class SearchResultFilter
         "最新", "今天", "现在", "目前", "什么", "怎么", "如何", "多少", "请问", "一下",
         "帮我", "告诉", "介绍", "相关", "内容", "情况", "有没有", "是不是", "哪些", "为什么"
     };
+    private static readonly HashSet<string> GenericTerms = new(StringComparer.OrdinalIgnoreCase)
+    { "版本", "发布", "价格", "下载", "教程", "攻略", "官网", "新闻", "预报" };
 
     /// <summary>
     /// 把查询词切成用于相关性判断的词项：英文/数字按词切，中文按 2 字滑窗切。
@@ -22,7 +26,7 @@ internal static class SearchResultFilter
     /// </summary>
     public static List<string> Tokenize(string? query)
     {
-        var normalized = query ?? "";
+        var normalized = (query ?? "").Normalize(NormalizationForm.FormKC);
         foreach (var word in StopWords)
             normalized = normalized.Replace(word, " ", StringComparison.Ordinal);
 
@@ -37,6 +41,8 @@ internal static class SearchResultFilter
             if (chunk.Length <= 4)
             {
                 tokens.Add(chunk);
+                // Short phrases still need word-level matches, e.g. 天气预报 → 天气.
+                for (var i = 0; i + 2 <= chunk.Length; i++) tokens.Add(chunk.Substring(i, 2));
                 continue;
             }
 
@@ -70,11 +76,17 @@ internal static class SearchResultFilter
     public static bool IsRelevant(string title, string snippet, IReadOnlyList<string> tokens)
     {
         if (tokens.Count == 0) return true;
-        var text = (title ?? "") + " " + (snippet ?? "");
+        var text = WebUtility.HtmlDecode((title ?? "") + " " + (snippet ?? "")).Normalize(NormalizationForm.FormKC);
+        // A year, "download" or "version" alone cannot establish the subject of a query.
+        var specific = tokens.Where(t => !GenericTerms.Contains(t) && !t.All(char.IsDigit)).ToArray();
+        var candidates = specific.Length > 0 ? specific : tokens;
 
-        foreach (var token in tokens)
+        foreach (var token in candidates)
         {
-            if (text.Contains(token, StringComparison.OrdinalIgnoreCase))
+            var matches = Regex.IsMatch(token, "^[a-z0-9]+$", RegexOptions.IgnoreCase)
+                ? Regex.IsMatch(text, @"(?<![a-z0-9])" + Regex.Escape(token) + @"(?![a-z0-9])", RegexOptions.IgnoreCase)
+                : text.Contains(token, StringComparison.OrdinalIgnoreCase);
+            if (matches)
                 return true;
         }
 
@@ -92,7 +104,8 @@ internal static class SearchResultFilter
         snippet = (snippet ?? "").Trim();
         url = (url ?? "").Trim();
 
-        if (url.Length == 0) return null;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")
+            || uri.UserInfo.Length > 0) return null;
         if (IsLowQuality(title, snippet)) return null;
         if (!IsRelevant(title, snippet, tokens)) return null;
 

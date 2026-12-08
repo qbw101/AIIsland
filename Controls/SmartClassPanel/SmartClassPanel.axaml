@@ -10,14 +10,14 @@
     xmlns:local="clr-namespace:ClassIsland.AISmartClass.Controls.SmartClassPanel"
     mc:Ignorable="d"
     d:DataContext="{d:DesignInstance local:SmartClassPanel}"
-    FontSize="12"
+    Classes="aiIslandComponent"
     MaxHeight="{Binding Settings.PanelMaxHeight}">
 
     <ci:ComponentBase.Styles>
         <StyleInclude Source="avares://ClassIsland.AISmartClass/Styles/ComponentStyles.axaml"/>
     </ci:ComponentBase.Styles>
 
-    <Border Classes="aiIslandRoot" Padding="8,4">
+    <Border Classes="aiIslandRoot">
         <StackPanel Spacing="4">
 
             <!-- AI 状态：单色图标 + 文字，无背景条 -->

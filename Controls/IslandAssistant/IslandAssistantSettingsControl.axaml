@@ -1,0 +1,23 @@
+<ci:ComponentBase
+    x:Class="ClassIsland.AISmartClass.Controls.IslandAssistant.IslandAssistantSettingsControl"
+    x:TypeArguments="models:IslandAssistantSettings"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ci="clr-namespace:ClassIsland.Core.Abstractions.Controls;assembly=ClassIsland.Core"
+    xmlns:local="clr-namespace:ClassIsland.AISmartClass.Controls.IslandAssistant"
+    xmlns:models="clr-namespace:ClassIsland.AISmartClass.Models">
+    <StackPanel Spacing="12" Margin="8"
+                DataContext="{Binding RelativeSource={RelativeSource FindAncestor, AncestorType=local:IslandAssistantSettingsControl}}">
+        <ToggleSwitch Content="跟随 ClassIsland 外观" IsChecked="{Binding Settings.FollowClassIslandAppearance, Mode=TwoWay}"/>
+        <TextBlock Text="默认使用 ClassIsland 的字体、字重、字号和字体颜色，组件背景、圆角及缩放由 ClassIsland 控制。" TextWrapping="Wrap"/>
+        <TextBlock Text="自定义正文字号" FontWeight="Bold" IsVisible="{Binding !Settings.FollowClassIslandAppearance}"/>
+        <Slider Minimum="10" Maximum="24" TickFrequency="1" IsSnapToTickEnabled="True"
+                IsVisible="{Binding !Settings.FollowClassIslandAppearance}"
+                Value="{Binding Settings.FontSize, Mode=TwoWay}"/>
+        <TextBlock Text="{Binding ShortcutStatus.Help}" TextWrapping="Wrap"/>
+        <TextBlock Text="可在 Agent 设置中调整全局快捷键。窗口内按 Enter 发送或确认，按 Shift+Enter 换行。" TextWrapping="Wrap"/>
+        <TextBlock Text="语音识别免配置，首次使用自动下载资源，之后在本机离线识别。" TextWrapping="Wrap"/>
+        <TextBlock Text="默认由当前 AI 在确认前整理转写文字；可在 Agent 设置中关闭。整理后的请求仍需确认才会处理。" TextWrapping="Wrap"/>
+        <Button Content="打开助手" Click="OnOpenAssistant"/>
+    </StackPanel>
+</ci:ComponentBase>

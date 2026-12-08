@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Net.Http;
 using System.Text.Json;
 using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Threading;
 using ClassIsland.Core.Abstractions;
 using ClassIsland.Core.Attributes;
 using ClassIsland.Core.Extensions.Registry;
@@ -16,8 +18,11 @@ using ClassIsland.AISmartClass.Services.NotificationProviders;
 using ClassIsland.AISmartClass.Services.Telemetry;
 using ClassIsland.AISmartClass.Controls.NotificationProviders;
 using ClassIsland.AISmartClass.Controls.Automation;
+using ClassIsland.AISmartClass.Views;
 using ClassIsland.AISmartClass.Views.SettingsPages;
 using ClassIsland.AISmartClass.Services.Automation.Actions;
+using ClassIsland.AISmartClass.Services.Assistant;
+using ClassIsland.AISmartClass.Services.Assistant.Agent;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -30,6 +35,104 @@ namespace ClassIsland.AISmartClass;
 [PluginEntrance]
 public class Plugin : PluginBase
 {
+    internal static AssistantSpeechModels AssistantSpeech { get; } = new(() => Path.Combine(ConfigFolderPath
+        ?? throw new InvalidOperationException("插件配置目录尚未就绪，请稍后重试。"), "speech"));
+
+    /// <summary>会话级上下文占用与自动整理。模型名在调用时读取，方便设置切换后立即生效。</summary>
+    internal static AssistantContextService AssistantContext { get; } = new(() => GetAIService()?.Model ?? "");
+    internal static AssistantAttachmentService AssistantAttachments { get; } = new(() => Path.Combine(ConfigFolderPath
+        ?? throw new InvalidOperationException("插件配置目录尚未就绪。"), "assistant-attachments"));
+    internal static AssistantSkillCatalog AssistantSkills { get; } = new(() => ConfigFolderPath, ClassIslandHostSettings.ConfigPaths);
+    internal static AssistantMcpService AssistantMcp { get; } = new(() => ConfigFolderPath);
+    internal static AssistantWorkspaceService AssistantWorkspaces { get; } =
+        new((approval, ct) => Assistant.RequestApprovalAsync(approval, ct),
+            new AssistantWorkspaceStore(() => ConfigFolderPath), presentationOutputFolder: () =>
+            {
+                var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+                if (string.IsNullOrWhiteSpace(documents)) throw new WorkspaceException("找不到系统文档目录，请先选择工作区。");
+                return Path.Combine(documents, "AIIsland");
+            });
+
+    /// <summary>本机命令：任意目录、任意命令；执行前确认，危险命令再确认一次。</summary>
+    internal static AssistantCommandTool AssistantCommands { get; } =
+        new((approval, ct) => Assistant.RequestApprovalAsync(approval, ct),
+            sessionId => AssistantWorkspaces.Get(sessionId)?.Root);
+
+    private static readonly Lazy<IslandAssistantService> AssistantInstance = new(CreateAssistant);
+    private static readonly Lazy<AssistantHotkeyService> AssistantHotkeyInstance = new(() => new(Assistant, () => ConfigFolderPath));
+    internal static AssistantHotkeyService AssistantHotkeys => AssistantHotkeyInstance.Value;
+
+    private static IslandAssistantService CreateAssistant()
+    {
+        var schedule = new AssistantScheduleTools(() => BusinessTime.Now, date =>
+        {
+            if (ProfileService?.Profile == null || LessonsService is not { } lessons)
+                return new BusinessDayPlan(null, false);
+            return ScheduleQueryHelper.ResolvePlanForDateCore(new LessonsServiceClassPlanSource(lessons), _ => null, date);
+        }, id => ScheduleQueryHelper.GetSubjectName(ProfileService, id), date =>
+        {
+            // 单双周：第一个位置对应两周循环（1=单周，2=双周），宿主未就绪时留空。
+            try { return LessonsService?.GetCyclePositionsByDate(date).ToArray() ?? []; }
+            catch (Exception) { return []; }
+        });
+        var scheduleTools = AssistantScheduleTools.Definitions.Select(definition =>
+            new AssistantToolRegistration(definition, async (call, ct) =>
+                await Dispatcher.UIThread.InvokeAsync(() => schedule.Execute(call, ct), DispatcherPriority.Normal, ct))).ToArray();
+        var classIslandBridge = new ClassIslandBridge();
+        var classIslandTools = new AssistantClassIslandTools(() => BusinessTime.Now,
+            (approval, ct) => Assistant.RequestApprovalAsync(approval, ct), classIslandBridge);
+        var pluginRoster = new AssistantPluginRosterTool(classIslandBridge, (approval, ct) => Assistant.RequestApprovalAsync(approval, ct));
+        var pluginConfig = new AssistantInstalledPluginConfigTool(AssistantPluginLookup.ResolveConfigRoot,
+            (approval, ct) => Assistant.RequestApprovalAsync(approval, ct));
+        var aiIslandSettings = AssistantAiIslandSettingsTool.CreateNative((approval, ct) => Assistant.RequestApprovalAsync(approval, ct));
+        var extensionImport = new AssistantExtensionImportTool(AssistantSkills, AssistantMcp,
+            IslandAssistantWindow.ConfirmExtensionImportAsync, IslandAssistantWindow.ShowExtensionNoticeAsync,
+            IslandAssistantWindow.PromptExtensionMcpTokenAsync);
+        var sessions = new AssistantSessionService(new AgentHostBackend(sessionId =>
+            {
+                var ai = GetAIService() ?? throw new InvalidOperationException("AI 服务尚未就绪，请稍后再试。");
+                var screenshots = OperatingSystem.IsWindows()
+                    ? new AssistantScreenshotTool(IslandAssistantWindow.CaptureForModelAsync) : null;
+                var transport = ai.CreateAssistantTransportForSession(sessionId, screenshots);
+                return transport with { RegisteredTools = [.. transport.RegisteredTools ?? [], .. scheduleTools,
+                    .. classIslandTools.Tools(), AssistantPluginLookup.Registration, aiIslandSettings.Registration, pluginRoster.Registration, pluginConfig.Registration,
+                    .. AssistantSkills.Tools(), .. AssistantMcp.Tools(), extensionImport.Registration,
+                    .. AssistantWorkspaces.Tools(sessionId), .. AssistantCommands.Tools(sessionId)] };
+            }),
+            new FileAssistantHistoryStore(() => ConfigFolderPath
+                ?? throw new InvalidOperationException("插件配置目录尚未就绪。")),
+            businessNow: () => BusinessTime.Now, context: AssistantContext);
+        // 清空或删除会话后，旧的上下文摘要不能继续套用到新内容上。
+        sessions.SessionReset += id => AssistantContext.Forget(id);
+        sessions.SessionReset += AssistantWorkspaces.Forget;
+        return new IslandAssistantService(
+            new SoundFlowAssistantRecorder(),
+            AssistantSpeech,
+            sessions,
+            new AssistantTranscriptCleaner(async (system, input, ct) =>
+            {
+                var ai = GetAIService() ?? throw new InvalidOperationException("AI 服务尚未就绪。");
+                var result = await ai.ChatAsync(system, input, temperature: 0, ct: ct, throwOnError: true,
+                    bypassCache: true, enableDeepThinking: false).ConfigureAwait(false);
+                if (ai.IsFallbackResult(result)) throw new InvalidOperationException("文字整理请求未完成。");
+                return result;
+            }),
+            () => AssistantCleanupSettings.Load().Enabled,
+            attachments: AssistantAttachments,
+            islandSummary: async (prompt, answer, ct) =>
+            {
+                // 单独一次短请求：关掉深度思考、禁用缓存，只要一句 20 字以内的提示。
+                var ai = GetAIService() ?? throw new InvalidOperationException("AI 服务尚未就绪。");
+                var input = "用户问题：" + AssistantState.Compact(prompt, 200)
+                    + "\n\n助手回答：" + AssistantState.Compact(answer, 600);
+                var summary = await ai.ChatAsync(IslandAssistantService.IslandSummarySystemPrompt, input,
+                        temperature: 0, ct: ct, throwOnError: true, bypassCache: true, enableDeepThinking: false)
+                    .ConfigureAwait(false);
+                return ai.IsFallbackResult(summary) ? null : summary;
+            });
+    }
+    internal static IslandAssistantService Assistant => AssistantInstance.Value;
+
     /// <summary>全局 AI 服务引用，供设置页面保存后实时同步。</summary>
     private static AIChatService? _sharedAiService;
 
@@ -235,6 +338,15 @@ public class Plugin : PluginBase
     /// <summary>获取运行中使用的设置对象。</summary>
     public static AISettings? GetAISettings() => _sharedSettings;
 
+    internal static (bool Enabled, IReadOnlyCollection<string> SelectedIds) ReadExternalPluginAuthorization()
+    {
+        if (_smartClassNotifierInstance?.Settings is { } settings)
+            return (settings.EnableExternalPluginIntegration, settings.AuthorizedPluginIds);
+        if (_pendingPluginAuthorization is { } pending)
+            return (pending.Enabled, pending.PluginIds);
+        return (false, Array.Empty<string>());
+    }
+
     public static void ApplyExternalPluginAuthorization(
         bool enabled,
         IEnumerable<string> pluginIds,
@@ -279,6 +391,7 @@ public class Plugin : PluginBase
         target.EnableTemperatureReminder = source.EnableTemperatureReminder;
         target.EnableWeatherAlertReminder = source.EnableWeatherAlertReminder;
         target.EnableMusicReminder = source.EnableMusicReminder;
+        target.EnableMusicIsland = source.EnableMusicIsland;
         target.EnableCustomReminder = source.EnableCustomReminder;
         target.EnableDailyBriefingHoliday = source.EnableDailyBriefingHoliday;
         target.EnableDailyBriefingNews = source.EnableDailyBriefingNews;
@@ -307,8 +420,9 @@ public class Plugin : PluginBase
         }
     }
 
-    internal static void SaveAISettingsFile(AISettings settings)    {
-        var configFolder = ConfigFolderPath
+    internal static void SaveAISettingsFile(AISettings settings, string? directory = null)
+    {
+        var configFolder = directory ?? ConfigFolderPath
             ?? throw new InvalidOperationException("插件配置目录尚未初始化");
         Directory.CreateDirectory(configFolder);
         var configPath = Path.Combine(configFolder, "aisettings.json");
@@ -319,7 +433,14 @@ public class Plugin : PluginBase
 
         lock (SettingsFileLock)
         {
-            File.WriteAllText(configPath, json);
+            var temporary = configPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(temporary, json);
+                if (File.Exists(configPath)) File.Replace(temporary, configPath, null);
+                else File.Move(temporary, configPath);
+            }
+            finally { if (File.Exists(temporary)) File.Delete(temporary); }
         }
     }
 
@@ -358,17 +479,22 @@ public class Plugin : PluginBase
         private readonly ILessonsService _lessonsService;
         private readonly ClassIsland.Core.Abstractions.Services.ITaskBarIconService? _taskBarIconService;
         private readonly Microsoft.Extensions.Logging.ILoggerFactory? _loggerFactory;
+        private readonly AssistantWelcomeStartup _welcome;
+        private Action? _stopWaitingForAgentWelcome;
+        private volatile bool _stopping;
 
         public PluginInitializer(
             IProfileService profileService,
             ILessonsService lessonsService,
             ClassIsland.Core.Abstractions.Services.ITaskBarIconService? taskBarIconService,
-            Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory)
+            Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory,
+            AssistantWelcomeStartup welcome)
         {
             _profileService = profileService;
             _lessonsService = lessonsService;
             _taskBarIconService = taskBarIconService;
             _loggerFactory = loggerFactory;
+            _welcome = welcome;
         }
 
         public Task StartAsync(CancellationToken cancellationToken)
@@ -412,8 +538,90 @@ public class Plugin : PluginBase
                 Logger.Info("ITaskBarIconService 未注入，跳过托盘菜单注册");
 
             ExternalPluginAuthorizationCoordinator.Initialize();
+            StartAssistantDesktopWhenReady();
+            StartWelcomeWhenReady();
 
             return Task.CompletedTask;
+        }
+
+        private void StartWelcomeWhenReady()
+        {
+            if (_welcome.StartupGuide == AssistantWelcomeStartup.Guide.None || ClassIsland.Core.AppBase.Current is not { } app) return;
+            var scheduled = 0;
+
+            void Show() => Dispatcher.UIThread.Post(() =>
+            {
+                if (_stopping) return;
+                try
+                {
+                    var owner = app.MainWindow as Window;
+                    switch (_welcome.StartupGuide)
+                    {
+                        case AssistantWelcomeStartup.Guide.Agent when owner != null:
+                            var hostSettings = app.GetType().GetProperty("Settings")?.GetValue(app);
+                            _stopWaitingForAgentWelcome = _welcome.WaitForMainWindow(owner, hostSettings, () =>
+                            {
+                                _stopWaitingForAgentWelcome = null;
+                                if (_stopping) return;
+                                try { AgentWelcomeWizard.Open(); }
+                                catch (Exception ex) { Logger.Error($"Agent 欢迎向导启动失败: {ex.GetType().Name}"); }
+                            });
+                            break;
+                        case AssistantWelcomeStartup.Guide.Original:
+                            var wizard = new WelcomeWizard(_welcome);
+                            wizard.WizardCompleted += settings =>
+                            {
+                                try
+                                {
+                                    SaveAISettingsFile(settings);
+                                    SyncAISettings(settings);
+                                    _welcome.MarkSetupCompleted();
+                                }
+                                catch (Exception ex)
+                                {
+                                    Logger.Error($"欢迎向导保存设置失败: {ex.GetType().Name}");
+                                    wizard.ShowSaveFailure();
+                                }
+                            };
+                            if (owner is { IsVisible: true }) wizard.Show(owner);
+                            else
+                            {
+                                wizard.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+                                wizard.Show();
+                            }
+                            break;
+                    }
+                }
+                catch (Exception ex) { Logger.Error($"欢迎向导启动失败: {ex.GetType().Name}"); }
+            }, DispatcherPriority.Background);
+
+            app.AppStarted += OnStarted;
+            if (app.MainWindow != null) OnStarted(app, EventArgs.Empty);
+
+            void OnStarted(object? sender, EventArgs e)
+            {
+                app.AppStarted -= OnStarted;
+                if (Interlocked.Exchange(ref scheduled, 1) == 0) Show();
+            }
+        }
+
+        private void StartAssistantDesktopWhenReady()
+        {
+            if (!OperatingSystem.IsWindows() || ClassIsland.Core.AppBase.Current is not { } app) return;
+            void Show() => Dispatcher.UIThread.Post(() =>
+            {
+                if (_stopping) return;
+                try { AssistantDesktopButton.ShowIfEnabled(); }
+                catch (Exception ex) { Logger.Info($"无法打开助手悬浮按钮: {ex.GetType().Name}"); }
+            });
+            if (app.MainWindow != null) Show();
+            else app.AppStarted += OnStarted;
+
+            void OnStarted(object? sender, EventArgs e)
+            {
+                app.AppStarted -= OnStarted;
+                Show();
+            }
         }
 
         private void RegisterTrayMenuWhenReady(ITaskBarIconService taskBarService)
@@ -462,6 +670,13 @@ public class Plugin : PluginBase
 
         public async Task StopAsync(CancellationToken cancellationToken)
         {
+            _stopping = true;
+            Dispatcher.UIThread.Post(() =>
+            {
+                _stopWaitingForAgentWelcome?.Invoke();
+                _stopWaitingForAgentWelcome = null;
+                AssistantDesktopButton.CloseCurrent();
+            });
             BusinessTime.Reset();
 
             var telemetry = _sharedTelemetry;
@@ -486,6 +701,7 @@ public class Plugin : PluginBase
 
             // 0. 存储配置文件夹路径供其他组件使用
             ConfigFolderPath = PluginConfigFolder;
+            services.AddSingleton(new AssistantWelcomeStartup(PluginConfigFolder));
 
             // 1. 初始化 AI 报错文案生成器（不再内置预设句子，失败时明确报错）
             var fallback = new AiErrorPhraseService();
@@ -508,6 +724,8 @@ public class Plugin : PluginBase
             aiService.WebFetch = new WebFetchService();
             // DeepSeek 官方抓取兜底：本地抓不到（JS 渲染、反爬）时改由服务端抓
             aiService.DeepSeekFetch = new DeepSeekFetchProvider();
+            // 站点内置 Tavily 抓取：本地抓不到时先走自己的实例（无需 API Key），再考虑 DeepSeek
+            aiService.TavilyExtract = new TavilyExtractProvider();
             _sharedInvocationLogger = invocationLogger;
             _sharedAiService = aiService;
             services.AddSingleton(invocationLogger);
@@ -593,6 +811,7 @@ public class Plugin : PluginBase
 
             services.AddAction<GenerateAiNotificationAction, GenerateAiNotificationActionSettingsControl>();
             services.AddAction<RefreshAiIslandComponentsAction, RefreshAiIslandComponentsActionSettingsControl>();
+            services.AddAction<ShowTomorrowScheduleAction>();
             services.AddAction<TriggerAiIslandReminderAction, TriggerAiIslandReminderActionSettingsControl>();
             services.AddAction<SetAiIslandExamModeAction, SetAiIslandExamModeActionSettingsControl>();
             Logger.Info("4 个 ClassIsland 自动化动作已注册");
@@ -603,67 +822,26 @@ public class Plugin : PluginBase
             services.AddComponent<Controls.ClassCountdown.ClassCountdown, Controls.ClassCountdown.ClassCountdownSettingsControl>();
             services.AddComponent<Controls.CurrentHint.CurrentHint, Controls.CurrentHint.CurrentHintSettingsControl>();
             services.AddComponent<Controls.DifficultyInfo.DifficultyInfo, Controls.DifficultyInfo.DifficultyInfoSettingsControl>();
-            Logger.Info("5 个主界面组件已注册");
+            services.AddComponent<Controls.IslandAssistant.IslandAssistant, Controls.IslandAssistant.IslandAssistantSettingsControl>();
+            services.AddSingleton(_ => Assistant);
+            services.AddHostedService<AssistantLifetimeService>();
+            services.AddHostedService(_ => AssistantHotkeys);
+            Logger.Info("6 个主界面组件已注册");
 
             // 6.5. 反射替换组件图标为自定义字体图标（主题感知自动变色）
             IconPatcher.PatchAll();
 
-            // 7. 注册 AI 设置页面（API 端点 / Key / 模型配置）
+            // 7. 注册 AI 设置页面（API 端点 / Key / 模型配置），以及岛上助手的独立设置页
             services.AddSingleton(new AiIslandConfigPath(PluginConfigFolder));
             services.AddSettingsPage<AISettingsPage>();
+            services.AddSettingsPage<AgentSettingsPage>();
             SettingsPageIconPatcher.Initialize();
             AutomationIconPatcher.Initialize();
-            Logger.Info("AISettingsPage 已注册");
+            Logger.Info("AISettingsPage 与 AgentSettingsPage 已注册");
 
             // 8. 考试模式 HTTP 服务器由 ExamModeServer.GetOrCreate() 统一管理进程级单例，
             // 避免依赖注入容器再构造第二个未被实际使用的实例。
             Logger.Info("ExamModeServer 进程级单例已就绪");
-
-            // 9. 首次运行检测：没有配置文件时自动弹出欢迎向导
-            try
-            {
-                var settingsPath = System.IO.Path.Combine(PluginConfigFolder, "aisettings.json");
-                if (!System.IO.File.Exists(settingsPath))
-                {
-                    Logger.Info("检测到首次运行，将在启动后显示欢迎向导");
-                    Task.Run(async () =>
-                    {
-                        await Task.Delay(1200);
-                        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-                        {
-                            try
-                            {
-                                var wizard = new Views.WelcomeWizard();
-                                wizard.WizardCompleted += settings =>
-                                {
-                                    try
-                                    {
-                                        var configPath = System.IO.Path.Combine(ConfigFolderPath!, "aisettings.json");
-                                        var json = System.Text.Json.JsonSerializer.Serialize(settings,
-                                            new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
-                                        System.IO.File.WriteAllText(configPath, json);
-                                        SyncAISettings(settings);
-                                        Logger.Info("欢迎向导完成，设置已自动保存并立即应用");
-                                    }
-                                    catch (Exception ex)
-                                    {
-                                        Logger.Error($"向导设置保存失败: {ex.Message}");
-                                    }
-                                };
-                                wizard.Show();
-                            }
-                            catch (Exception ex)
-                            {
-                                Logger.Error($"欢迎向导启动失败: {ex.Message}");
-                            }
-                        });
-                    });
-                }
-            }
-            catch (Exception ex)
-            {
-                Logger.Error($"首次运行检测失败: {ex.Message}");
-            }
 
             // 9.5. 启动时配置状态提醒（ShowConfigStatusOnStartup）
             try

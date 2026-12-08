@@ -469,7 +469,7 @@
                     <TextBlock Text="&#xE916;" Classes="row-icon"/>
                     <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                         <TextBlock Text="超时时间（秒）" Classes="row-title"/>
-                        <TextBlock Text="接口请求超过该时间后视为失败；填 0 表示不限制，会一直等到模型返回或手动取消。" Classes="row-description"/>
+                        <TextBlock Text="接口请求超过该时间后视为失败；流式回答按「多久没有新内容」计时，长回答不会被整段掐断。填 0 表示不限制，会一直等到模型返回或手动取消。" Classes="row-description"/>
                     </StackPanel>
                     <NumericUpDown Grid.Column="2" x:Name="TimeoutBox"
                                    Minimum="0" Maximum="30" Value="10"
@@ -557,9 +557,9 @@
                 <Grid ColumnDefinitions="0,*,Auto" ColumnSpacing="14">
                     <TextBlock Text="&#xE8D7;" Classes="row-icon"/>
                     <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                        <TextBlock Text="DeepSeek 官方联网兜底" Classes="row-title"/>
-                        <TextBlock Text="搜索没有有效结果、或网页抓不开时，改用 DeepSeek 官方接口再试一次。" Classes="row-description"/>
-                        <TextBlock Text="使用你自己的 API Key 与余额，按次计费。" Classes="row-description"/>
+                        <TextBlock Text="DeepSeek 官方联网（AI 自主调用）" Classes="row-title"/>
+                        <TextBlock Text="AI 可自主选择 DeepSeek 搜索和 Fetch；普通联网失败时也可自动兜底。" Classes="row-description"/>
+                        <TextBlock Text="复用当前 API Key 与余额：成功请求约 0.005 元/次，失败与空结果不计费。" Classes="row-description"/>
                     </StackPanel>
                     <ToggleSwitch Grid.Column="2" x:Name="DeepSeekFallbackSwitch" IsChecked="False"/>
                 </Grid>

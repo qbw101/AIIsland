@@ -11,6 +11,10 @@ public partial class ScheduleInsightSettings : ObservableObject
     private bool _showScheduleInsight = true;
 
     [ObservableProperty]
+    [property: JsonPropertyName("followClassIslandAppearance")]
+    private bool _followClassIslandAppearance = true;
+
+    [ObservableProperty]
     [property: JsonPropertyName("fontSize")]
     private double _fontSize = 14;
 }

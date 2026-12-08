@@ -183,6 +183,41 @@ internal static class AIRequestFailureClassifier
         };
     }
 
+    /// <summary>
+    /// 判断失败是否来自用户配置或外部服务（接口地址、密钥、额度、网络、服务端错误），
+    /// 而不是插件自身的代码缺陷。这类失败界面上已经给过提示，日志按警告记录即可，
+    /// 不必作为错误上报遥测。
+    /// </summary>
+    public static bool IsExternalFailure(Exception exception)
+    {
+        var root = FindDiagnosticException(exception);
+        return root switch
+        {
+            AIHttpResponseException => true,
+            AIResponseFormatException => true,
+            TimeoutException => true,
+            OperationCanceledException => true,
+            HttpRequestException => true,
+            JsonException => true,
+            KeyNotFoundException => true,
+            InvalidDataException => true,
+            IOException => true,
+            UriFormatException => true,
+            InvalidOperationException invalid => IsConfigurationMessage(invalid.Message),
+            _ => false
+        };
+    }
+
+    private static bool IsConfigurationMessage(string? message)
+    {
+        if (string.IsNullOrEmpty(message)) return false;
+
+        return message.Contains("URI", StringComparison.OrdinalIgnoreCase) ||
+               message.Contains("请先配置", StringComparison.Ordinal) ||
+               message.Contains("未配置接口地址", StringComparison.Ordinal) ||
+               message.Contains("API 返回 HTTP", StringComparison.Ordinal);
+    }
+
     private static Exception FindDiagnosticException(Exception exception)
     {
         for (Exception? current = exception; current != null; current = current.InnerException)

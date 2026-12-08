@@ -183,7 +183,10 @@ public class DutyStudentService
         var selectedJobValue = settings?.GetType().GetProperty("JobGuid")?.GetValue(settings);
         var selectedJob = selectedJobValue is Guid guid ? guid : (Guid?)null;
 
-        // DutyIsland 运行时组件自身持有由其插件 DI 容器解析出的真实服务实例。
+        // 首选直接解析 Config.json：能拿到任务名，且与本插件使用同一套轮换/附加设置规则。
+        if (ReadDutyIslandForDate(BusinessTime.Today, selectedJob) is { } configured) return configured;
+
+        // 配置尚未落盘时退回运行时服务。DutyIsland 运行时组件自身持有由其插件 DI 容器解析出的真实服务实例。
         // 优先从组件读取，避免跨插件 AssemblyLoadContext 中同名接口 Type 不一致，
         // 导致按反射 Type 查询 DI 时拿不到已注册的服务。
         var component = ComponentDataAccessService.GetComponentInstance(DutyIslandComponentGuid);
@@ -259,7 +262,11 @@ public class DutyStudentService
     /// <summary>
     /// 读取 DutyList 插件的值日生数据（组件未放入当前布局时的回退）
     /// </summary>
-    private static DutyStudentInfo? TryReadDutyList()
+    private static DutyStudentInfo? TryReadDutyList() =>
+        ReadDutyListForDate(BusinessTime.Today.ToDateTime(TimeOnly.MinValue), includeEmpty: false);
+
+    /// <summary>Read the saved DutyList rotation for the requested business date.</summary>
+    internal static DutyStudentInfo? ReadDutyListForDate(DateTime date, bool includeEmpty = true)
     {
         try
         {
@@ -278,25 +285,25 @@ public class DutyStudentService
                 PropertyNameCaseInsensitive = true
             });
 
-            if (config == null || config.Groups == null || config.Groups.Count == 0)
+            if (config == null || config.Groups == null || config.Groups.Count == 0 || config.RotationPeriodDays <= 0)
             {
                 Logger.Info("[DutyStudent] DutyList 配置为空或无批次数据");
                 return null;
             }
 
             // 计算当前批次和天数
-            var (group, dayIndex) = GetCurrentGroupAndDay(config);
+            var (group, dayIndex) = GetDutyListGroupAndDay(config, date);
             if (group == null || dayIndex == 0) // dayIndex = 0 表示今天是跳过日
             {
                 Logger.Info($"[DutyStudent] DutyList 今天无值日（跳过日或无匹配批次）");
-                return null;
+                return includeEmpty ? new DutyStudentInfo { Source = "DutyList" } : null;
             }
 
             // 获取今天的值日配置
             if (!group.DayConfig.TryGetValue(dayIndex, out var timeSlots) || timeSlots == null || timeSlots.Count == 0)
             {
                 Logger.Info($"[DutyStudent] DutyList 第 {dayIndex} 天无值日配置");
-                return null;
+                return includeEmpty ? new DutyStudentInfo { Source = "DutyList" } : null;
             }
 
             // 汇总所有时间段的值日生
@@ -310,7 +317,7 @@ public class DutyStudentService
             if (allStudents.Count == 0)
             {
                 Logger.Info("[DutyStudent] DutyList 值日项为空");
-                return null;
+                return includeEmpty ? new DutyStudentInfo { Source = "DutyList" } : null;
             }
 
             return new DutyStudentInfo
@@ -336,18 +343,18 @@ public class DutyStudentService
     /// <summary>
     /// 计算当前批次和批次内天数（从 DutyList 移植的逻辑）
     /// </summary>
-    private static (RotationGroup? Group, int DayIndex) GetCurrentGroupAndDay(DutyListConfig config)
+    internal static (RotationGroup? Group, int DayIndex) GetDutyListGroupAndDay(DutyListConfig config, DateTime date)
     {
-        if (config.Groups == null || config.Groups.Count == 0)
+        if (config.Groups == null || config.Groups.Count == 0 || config.RotationPeriodDays <= 0)
             return (null, 0);
 
         // 值日轮换按业务日期推进，跟随插件统一时间来源。
-        var today = BusinessTime.Today.ToDateTime(TimeOnly.MinValue);
-        var daysPassed = Math.Max(0, (int)(today - config.RotationStartDate).TotalDays);
+        var today = date.Date;
+        var daysPassed = Math.Max(0, (today - config.RotationStartDate.Date).Days);
         var batchNo = daysPassed / config.RotationPeriodDays;
         var idx = batchNo % config.Groups.Count;
         var group = config.Groups[idx];
-        var batchStart = config.RotationStartDate.AddDays(batchNo * config.RotationPeriodDays);
+        var batchStart = config.RotationStartDate.Date.AddDays(batchNo * config.RotationPeriodDays);
 
         int dayIndex;
         if (group.SkipDays != null && group.SkipDays.Count > 0)
@@ -356,11 +363,13 @@ public class DutyStudentService
             if (group.SkipDays.Contains(today.DayOfWeek))
                 return (group, 0);
 
-            // 从批次起始日到今天（含），累计非跳过天数
-            int counted = 0;
-            for (var d = batchStart; d <= today; d = d.AddDays(1))
+            // Count full weeks first. Only the final partial week needs a day-by-day check.
+            var elapsed = Math.Max(0, (today - batchStart).Days + 1);
+            var skip = group.SkipDays.Distinct().Where(day => (int)day is >= 0 and < 7).ToHashSet();
+            var counted = elapsed / 7 * (7 - skip.Count);
+            for (var offset = 0; offset < elapsed % 7; offset++)
             {
-                if (!group.SkipDays.Contains(d.DayOfWeek))
+                if (!skip.Contains(batchStart.AddDays(offset).DayOfWeek))
                     counted++;
             }
             dayIndex = Math.Max(1, counted);
@@ -482,7 +491,96 @@ public class DutyStudentService
     /// </summary>
     private static DutyStudentInfo? TryReadDutyIsland()
     {
-        return TryReadDutyIslandService(null, null);
+        return ReadDutyIslandForDate(BusinessTime.Today) ?? TryReadDutyIslandService(null, null);
+    }
+
+    /// <summary>
+    /// 按配置精确读取 DutyIsland 在指定日期的值日安排。
+    /// 「自动轮换」按 RollSettings 推算目标日期的索引；「课表附加设置」读取目标日期课表的附加对象。
+    /// </summary>
+    internal static DutyStudentInfo? ReadDutyIslandForDate(DateOnly date, Guid? jobFilter = null, bool includeEmpty = false)
+    {
+        try
+        {
+            var attached = ResolveAttachedPlanGuid(date);
+            // 运行时对象里的轮换索引可能尚未写盘，优先使用；插件未加载时再读 Config.json。
+            var snapshot = DutyIslandReader.ReadFromService(ResolveDutyIslandService(), date, jobFilter, attached,
+                useCurrent: date == BusinessTime.Today, out var liveAvailable);
+            if (!liveAvailable) snapshot = DutyIslandReader.ReadFromFile(date, jobFilter, attached);
+            if (snapshot == null) return null;
+            if (!includeEmpty && snapshot.Students.Count == 0) return null;
+            return new DutyStudentInfo
+            {
+                Source = "DutyIsland",
+                PlanName = snapshot.PlanName,
+                Mode = snapshot.Mode,
+                Jobs = snapshot.Jobs.Select(job => new DutyStudentJob(job.Name, job.Workers)).ToList(),
+                Students = snapshot.Students.ToList(),
+                Projects = snapshot.Jobs.Select(job => job.Name).ToList(),
+                RawData = snapshot
+            };
+        }
+        catch (Exception ex)
+        {
+            Logger.Info($"[DutyStudent] DutyIsland 按日期读取失败: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>取 DutyIsland 的运行时服务：优先组件实例，其次宿主 DI。</summary>
+    internal static object? ResolveDutyIslandService(Assembly? contractAssembly = null)
+    {
+        try
+        {
+            var component = ComponentDataAccessService.GetComponentInstance(DutyIslandComponentGuid);
+            var service = component?.GetType()
+                .GetProperty("DutyPlanService", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+                ?.GetValue(component);
+            if (service != null) return service;
+            var serviceType = contractAssembly == null
+                ? FindType("DutyIsland.Interface.Services.IDutyPlanService") ?? FindType("DutyIsland.Interface.Services.IPublicDutyPlanService")
+                : contractAssembly.GetType("DutyIsland.Interface.Services.IDutyPlanService");
+            return TryGetService(serviceType);
+        }
+        catch (Exception ex)
+        {
+            Logger.Info($"[DutyStudent] 获取 DutyIsland 服务失败: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>读取目标日期课表附加设置里的值日表 Guid；只有勾选了附加设置才生效。</summary>
+    private static Guid? ResolveAttachedPlanGuid(DateOnly date)
+    {
+        try
+        {
+            var plan = Plugin.LessonsService?.GetClassPlanByDate(date.ToDateTime(TimeOnly.MinValue), out _);
+            if (plan == null || !plan.AttachedObjects.TryGetValue(DutyIslandReader.AttachedSettingsId, out var attached))
+                return null;
+            return DutyIslandReader.ReadAttachedPlanGuid(attached);
+        }
+        catch (Exception ex)
+        {
+            Logger.Info($"[DutyStudent] 读取课表附加设置失败: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// 按日期读取值日安排：今天沿用组件优先的实时逻辑；
+    /// 其他日期只有 DutyList 与 DutyIsland 能从配置按日期解析，其余插件没有历史数据。
+    /// </summary>
+    public static DutyStudentInfo? GetDutyStudentsForDate(DateOnly date, IReadOnlySet<string>? allowedPluginIds = null)
+    {
+        if (allowedPluginIds != null && allowedPluginIds.Count == 0) return null;
+        if (date == BusinessTime.Today) return GetCurrentDutyStudents(allowedPluginIds);
+        if (CanRead(allowedPluginIds, PluginIntegrationService.DutyListId)
+            && ReadDutyListForDate(date.ToDateTime(TimeOnly.MinValue), includeEmpty: false) is { } dutyList)
+            return dutyList;
+        if (CanRead(allowedPluginIds, PluginIntegrationService.DutyIslandId)
+            && ReadDutyIslandForDate(date, includeEmpty: true) is { } dutyIsland)
+            return dutyIsland;
+        return null;
     }
 
     private static DutyStudentInfo? TryReadDutyIslandService(Guid? selectedJob, object? preferredService)
@@ -572,6 +670,15 @@ public class DutyStudentInfo
     /// <summary>值日项目列表</summary>
     public List<string> Projects { get; set; } = new();
 
+    /// <summary>值日表名称（DutyIsland 有值）。</summary>
+    public string PlanName { get; set; } = "";
+
+    /// <summary>值日表取用方式（自动轮换 / 课表附加设置）。</summary>
+    public string Mode { get; set; } = "";
+
+    /// <summary>逐任务的人员安排；插件支持时优先用它展示。</summary>
+    public List<DutyStudentJob> Jobs { get; set; } = new();
+
     /// <summary>原始数据（用于调试）</summary>
     public object? RawData { get; set; }
 
@@ -580,6 +687,14 @@ public class DutyStudentInfo
     /// </summary>
     public string ToFriendlyString()
     {
+        if (Jobs.Count > 0)
+        {
+            var plan = string.IsNullOrWhiteSpace(PlanName) ? "值日安排" : PlanName;
+            var detail = string.Join("；", Jobs.Select(job =>
+                $"{job.Name}：{(job.Workers.Count == 0 ? "未安排" : string.Join("、", job.Workers))}"));
+            return $"{plan}——{detail}";
+        }
+
         if (Students.Count == 0)
             return "今天没有值日生";
 

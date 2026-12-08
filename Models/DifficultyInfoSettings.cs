@@ -15,6 +15,10 @@ public partial class DifficultyInfoSettings : ObservableObject
     private bool _showPomodoro = true;
 
     [ObservableProperty]
+    [property: JsonPropertyName("followClassIslandAppearance")]
+    private bool _followClassIslandAppearance = true;
+
+    [ObservableProperty]
     [property: JsonPropertyName("fontSize")]
     private double _fontSize = 14;
 }

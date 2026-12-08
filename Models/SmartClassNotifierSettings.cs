@@ -56,7 +56,12 @@ public partial class SmartClassNotifierSettings : ObservableObject
     [ObservableProperty]
     [property: JsonPropertyName("enableMusicReminder")]
     private bool _enableMusicReminder = true;
-    // 允许贴心提醒使用当前播放音乐上下文，并保留播放时独立提醒。
+    // 允许贴心提醒使用当前播放音乐上下文（简报里的音乐信息）。
+
+    [ObservableProperty]
+    [property: JsonPropertyName("enableMusicIsland")]
+    private bool _enableMusicIsland = true;
+    // 播放岛：检测到换歌时用贴心提醒通道显示当前播放。
 
     [ObservableProperty]
     [property: JsonPropertyName("enableCustomReminder")]

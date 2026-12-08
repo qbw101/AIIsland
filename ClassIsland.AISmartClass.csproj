@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+    <Import Project="Version.props" />
+
     <PropertyGroup>
         <TargetFramework>net8.0</TargetFramework>
         <Nullable>enable</Nullable>
@@ -8,7 +10,55 @@
         <RootNamespace>ClassIsland.AISmartClass</RootNamespace>
         <!-- 关键：启用动态加载（官方模板要求） -->
         <EnableDynamicLoading>True</EnableDynamicLoading>
+        <!-- 发布产物不要落在 bin/<配置>/<TFM> 里：CreateCipx 会压缩整个 OutputPath，
+             默认的 publish 子目录会被当成内容打进包，导致包体积翻倍。 -->
+        <PublishDir>$(MSBuildProjectDirectory)\bin\publish\</PublishDir>
+        <!-- PromptPreviewWindow 与设置页都带必填构造参数，由代码或宿主 DI 创建，
+             不会按 avares:// URI 经运行时加载器反射实例化；仅抑制这一条提示。 -->
+        <NoWarn>$(NoWarn);AVLN3001</NoWarn>
     </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Remove="AgentHost\**\*.cs" />
+        <None Remove="AgentHost\**\*" />
+        <EmbeddedResource Include="Data\AssistantAgentPrompt.md" />
+        <EmbeddedResource Include="Data\Skills\ClassIslandConfig\SKILL.md"
+                          LogicalName="ClassIsland.AISmartClass.Data.Skills.ClassIslandConfig.SKILL.md" />
+        <EmbeddedResource Include="Data\Skills\ClassIslandPluginLookup\SKILL.md"
+                          LogicalName="ClassIsland.AISmartClass.Data.Skills.ClassIslandPluginLookup.SKILL.md" />
+        <EmbeddedResource Include="AgentHost\ThirdParty\OpenSourceNotices.json.gz" LogicalName="ClassIsland.AISmartClass.ThirdParty.AgentHostNotices.json.gz" />
+        <ProjectReference Include="AgentHost\AIIsland.AgentHost.csproj" ReferenceOutputAssembly="false" />
+    </ItemGroup>
+
+    <!-- Only the WebView2 Core API is used; WPF/WinForms assets would conflict with the host. -->
+    <Target Name="RemoveUnusedWebViewFrameworks" BeforeTargets="ResolveAssemblyReferences">
+        <ItemGroup>
+            <Reference Remove="@(Reference)" Condition="$([System.String]::Copy('%(Reference.Identity)').EndsWith('Microsoft.Web.WebView2.Wpf.dll')) Or $([System.String]::Copy('%(Reference.Identity)').EndsWith('Microsoft.Web.WebView2.WinForms.dll'))" />
+        </ItemGroup>
+    </Target>
+
+    <Target Name="CopyAgentHost" AfterTargets="Build" BeforeTargets="CreateCipx">
+        <ItemGroup><AgentHostFiles Include="AgentHost\bin\$(Configuration)\net8.0\**\*" /></ItemGroup>
+        <Copy SourceFiles="@(AgentHostFiles)" DestinationFiles="@(AgentHostFiles->'$(TargetDir)AgentHost\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    </Target>
+    <Target Name="PublishAgentHost" AfterTargets="Publish">
+        <ItemGroup><AgentHostPublishFiles Include="AgentHost\bin\$(Configuration)\net8.0\**\*" /></ItemGroup>
+        <Copy SourceFiles="@(AgentHostPublishFiles)" DestinationFiles="@(AgentHostPublishFiles->'$(PublishDir)AgentHost\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    </Target>
+
+    <!-- 打包前剔除运行期用不到的文件：调试符号、XML 文档注释，以及 runtimes 下与根目录重复的程序集。
+         WebView2Loader 等原生库仍保留，只删被根目录同名文件覆盖的 win/lib 副本。 -->
+    <Target Name="TrimPackagePayload" BeforeTargets="CreateCipx" DependsOnTargets="CopyAgentHost"
+            Condition="'$(CreateCipx)' == 'true'">
+        <ItemGroup>
+            <_PackagePayloadTrim Include="$(TargetDir)**\*.pdb" />
+            <_PackagePayloadTrim Include="$(TargetDir)**\*.xml" />
+            <_PackagePayloadTrim Include="$(TargetDir)runtimes\win\lib\**\*.dll" />
+        </ItemGroup>
+        <Delete Files="@(_PackagePayloadTrim)" />
+        <Message Importance="high"
+                 Text="已从打包内容剔除 @(_PackagePayloadTrim->Count()) 个非运行期文件。" />
+    </Target>
 
     <ItemGroup>
         <!-- ClassIsland 插件 SDK -->
@@ -26,17 +76,28 @@
         <PackageReference Include="System.Diagnostics.EventLog" Version="8.0.1" />
         <!-- Readability 正文提取，仅解析已下载的 HTML。 -->
         <PackageReference Include="SmartReader" Version="0.11.1" />
+        <!-- Markdown is rendered in one local WebView2 per conversation. -->
+        <PackageReference Include="Markdig" Version="0.43.0" />
+        <PackageReference Include="PdfPig" Version="0.1.16" />
+        <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3650.58" PrivateAssets="build;buildTransitive" />
     </ItemGroup>
 
     <ItemGroup>
-        <EmbeddedResource Include="ThirdParty\OpenSourceNotices.json" />
+        <!-- 许可清单以 gzip 嵌入：原始 JSON 约 4 MB，压缩后约 0.7 MB。 -->
+        <EmbeddedResource Include="ThirdParty\OpenSourceNotices.json.gz" />
+        <EmbeddedResource Include="ThirdParty\SenseVoice-NOTICES.txt" />
+        <EmbeddedResource Include="ThirdParty\OfficeCLI-LICENSE.txt" />
+        <EmbeddedResource Include="ThirdParty\OfficeCLI-NOTICE.txt" />
+        <EmbeddedResource Include="ThirdParty\Microsoft-Fluent-System-Icons-LICENSE.txt" />
+        <EmbeddedResource Include="ThirdParty\highlight.js-LICENSE.txt" />
+        <EmbeddedResource Include="Data\AssistantWeb\*" />
     </ItemGroup>
 
     <!-- Data 目录作为独立文件复制到输出目录。
          考试页面必须用 Always：输出文件一旦被外部工具覆盖，时间戳会比源文件新，
          PreserveNewest 会持续跳过复制，导致发布包里长期带着旧版考试页面。 -->
     <ItemGroup>
-        <Content Include="Data\**\*">
+        <Content Include="Data\**\*" Exclude="Data\AssistantWeb\**\*">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
             <Link>Data\%(RecursiveDir)%(Filename)%(Extension)</Link>
         </Content>
@@ -45,10 +106,22 @@
         </Content>
     </ItemGroup>
 
+    <Target Name="ValidatePluginManifestVersion" BeforeTargets="PrepareForBuild" DependsOnTargets="ValidateAIIslandVersion">
+        <ReadLinesFromFile File="$(MSBuildProjectDirectory)/manifest.yml">
+            <Output TaskParameter="Lines" ItemName="_PluginManifestLine" />
+        </ReadLinesFromFile>
+        <ItemGroup>
+            <_PluginManifestVersion Include="@(_PluginManifestLine)"
+                                    Condition="$([System.String]::Copy('%(_PluginManifestLine.Identity)').StartsWith('version:'))" />
+        </ItemGroup>
+        <Error Condition="'@(_PluginManifestVersion)' != 'version: $(AIIslandManifestVersion)'"
+               Text="manifest.yml must contain 'version: $(AIIslandManifestVersion)' for AIIsland $(Version). Update it to match Version.props." />
+    </Target>
+
     <!-- manifest.yml / README.md 作为独立文件复制到输出目录 -->
     <ItemGroup>
         <Content Include="manifest.yml">
-            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
         </Content>
         <Content Include="README.md">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
@@ -59,6 +132,16 @@
         <Content Include="TELEMETRY.md">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>
+        <Content Include="ThirdParty\Whisper-NOTICES.txt">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </Content>
+        <Content Include="ThirdParty\SenseVoice-NOTICES.txt">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </Content>
+        <Content Include="ThirdParty\OfficeCLI-LICENSE.txt;ThirdParty\OfficeCLI-NOTICE.txt" CopyToOutputDirectory="PreserveNewest" />
+        <Content Include="ThirdParty\Microsoft-Fluent-System-Icons-LICENSE.txt">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </Content>
     </ItemGroup>
 
     <!-- 插件图标 -->
@@ -66,9 +149,14 @@
         <Content Include="icon.png">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>
+        <AvaloniaResource Include="Assets\WelcomeVoice.wav" />
         <AvaloniaResource Include="icon.png" />
-        <AvaloniaResource Include="icon\ok-wizard.png" />
+        <AvaloniaResource Include="icon\ok-wizard.webp" />
+        <AvaloniaResource Include="icon\pass.webp" />
+        <AvaloniaResource Include="icon\agent-tutorial-offer.webp" />
+        <AvaloniaResource Include="icon\agent-tutorial-step.webp" />
         <AvaloniaResource Include="icon\AIIslandIcons.ttf" />
+        <AvaloniaResource Include="Assets\AssistantLoading\animation.json;Assets\AssistantLoading\ganyu-loading.webp" />
     </ItemGroup>
 
 </Project>

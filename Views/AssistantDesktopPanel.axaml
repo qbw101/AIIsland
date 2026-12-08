@@ -1,0 +1,71 @@
+<Window x:Class="ClassIsland.AISmartClass.Views.AssistantDesktopPanel"
+    xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:fa="clr-namespace:FluentAvalonia.UI.Controls;assembly=FluentAvalonia"
+    Title="AIIsland 语音助手" Width="350" SizeToContent="Height" CanResize="False" CanMinimize="False" Topmost="True"
+    SystemDecorations="None" ShowInTaskbar="False" ShowActivated="False"
+    WindowStartupLocation="Manual" Background="Transparent" TransparencyLevelHint="Transparent"
+    FontFamily="{DynamicResource AppFont}" Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+    <Window.Resources>
+        <ResourceDictionary><ResourceDictionary.MergedDictionaries>
+            <ResourceInclude Source="avares://FluentAvalonia/Styling/ControlThemes/FAControls/ProgressRingStyles.axaml"/>
+        </ResourceDictionary.MergedDictionaries></ResourceDictionary>
+    </Window.Resources>
+    <Window.Styles>
+        <StyleInclude Source="avares://ClassIsland.AISmartClass/Styles/AssistantUiStyles.axaml"/>
+        <Style Selector="Border.desktop-panel">
+            <Setter Property="Opacity" Value="0"/>
+            <Setter Property="RenderTransform" Value="translate(0px, 6px)"/>
+            <Setter Property="Transitions">
+                <Transitions>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.16" Easing="CubicEaseOut"/>
+                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.16" Easing="CubicEaseOut"/>
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Border.desktop-panel.visible">
+            <Setter Property="Opacity" Value="1"/>
+            <Setter Property="RenderTransform" Value="translate(0px, 0px)"/>
+        </Style>
+    </Window.Styles>
+    <Border x:Name="PanelSurface" Classes="desktop-panel" CornerRadius="8" Padding="16" BorderThickness="1"
+            Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+            BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+        <StackPanel Spacing="10">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <fa:ProgressRing x:Name="ActivityRing" Width="17" Height="17" IsVisible="False" IsIndeterminate="True"/>
+                <TextBlock x:Name="StatusTitle" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </StackPanel>
+            <TextBlock x:Name="StatusDetail" FontSize="12" TextWrapping="Wrap" MaxLines="3"
+                       TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+            <TextBox x:Name="Transcript" IsVisible="False" AcceptsReturn="True" TextWrapping="Wrap"
+                     MinHeight="94" MaxHeight="156" Watermark="编辑识别结果" AutomationProperties.Name="识别结果"/>
+            <ScrollViewer x:Name="ResultScroller" IsVisible="False" MaxHeight="230"
+                          HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <SelectableTextBlock x:Name="ResultText" FontSize="13" TextWrapping="Wrap"/>
+            </ScrollViewer>
+            <ScrollViewer x:Name="ApprovalScroller" IsVisible="False" MaxHeight="240"
+                          HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="ApprovalPreview" Spacing="6">
+                    <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                    <SelectableTextBlock Text="{Binding Detail}" FontSize="12" TextWrapping="Wrap"/>
+                    <SelectableTextBlock Text="{Binding Path}" FontSize="12" TextWrapping="Wrap"
+                                         IsVisible="{Binding HasPath}"/>
+                    <StackPanel Spacing="6" IsVisible="{Binding HasPreview}">
+                        <TextBlock Text="修改前" FontWeight="SemiBold" IsVisible="{Binding HasBeforeText}"/>
+                        <SelectableTextBlock Text="{Binding BeforeText}" TextWrapping="Wrap"
+                                             IsVisible="{Binding HasBeforeText}"/>
+                        <TextBlock Text="{Binding PreviewContentLabel}" FontWeight="SemiBold"/>
+                        <SelectableTextBlock Text="{Binding AfterText}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+            <TextBlock x:Name="Attachments" IsVisible="False" FontSize="12"
+                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+            <Grid x:Name="Actions" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <Button x:Name="Restore" Grid.Column="0" IsVisible="False" Content="恢复原文" Classes="quiet" HorizontalAlignment="Left"/>
+                <Button x:Name="CancelTask" Grid.Column="1" Content="取消"/>
+                <Button x:Name="PrimaryAction" Grid.Column="2" Classes="primary"/>
+            </Grid>
+        </StackPanel>
+    </Border>
+</Window>

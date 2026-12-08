@@ -23,7 +23,10 @@ public enum ThinkingApiFamily
     ThinkingObject,
 
     /// <summary>其它 OpenAI 兼容接口：只用最通用的 <c>reasoning_effort</c>，不猜厂商字段。</summary>
-    Generic
+    Generic,
+
+    /// <summary>天翼 AI 开放平台：通过 <c>chat_template_kwargs.enable_thinking</c> 开关思考。</summary>
+    TeleAi
 }
 
 /// <summary>
@@ -42,6 +45,10 @@ public static class ThinkingRequestBuilder
     {
         var name = (model ?? "").Trim().ToLowerInvariant();
         var url = (endpoint ?? "").Trim().ToLowerInvariant();
+
+        if (Uri.TryCreate(EndpointUrl.Normalize(url), UriKind.Absolute, out var uri) &&
+            uri.Host.Equals("api-maas.teleai.com.cn", StringComparison.OrdinalIgnoreCase))
+            return ThinkingApiFamily.TeleAi;
 
         if (name.StartsWith("deepseek-") || name == "deepseek" || url.Contains("deepseek"))
             return ThinkingApiFamily.DeepSeek;
@@ -85,6 +92,10 @@ public static class ThinkingRequestBuilder
 
         switch (family)
         {
+            case ThinkingApiFamily.TeleAi:
+                body["chat_template_kwargs"] = new { enable_thinking = enableThinking };
+                break;
+
             case ThinkingApiFamily.DeepSeek:
             case ThinkingApiFamily.ThinkingObject:
                 body["thinking"] = new { type = enableThinking ? "enabled" : "disabled" };

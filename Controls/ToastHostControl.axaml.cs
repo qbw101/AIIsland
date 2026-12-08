@@ -12,7 +12,8 @@ public enum ToastKind
 {
     Info,
     Success,
-    Error
+    Error,
+    Warning
 }
 
 /// <summary>
@@ -28,6 +29,9 @@ public partial class ToastHostControl : UserControl
     private readonly Border? _root;
     private readonly TextBlock? _icon;
     private readonly TextBlock? _text;
+    private readonly Button? _actionButton;
+    private readonly Button? _dismissButton;
+    private Action? _action;
     private DispatcherTimer? _stayTimer;
     private DispatcherTimer? _hideTimer;
 
@@ -37,12 +41,20 @@ public partial class ToastHostControl : UserControl
         _root = this.FindControl<Border>("ToastRoot");
         _icon = this.FindControl<TextBlock>("ToastIcon");
         _text = this.FindControl<TextBlock>("ToastText");
+        _actionButton = this.FindControl<Button>("ToastAction");
+        _dismissButton = this.FindControl<Button>("ToastDismiss");
     }
 
     /// <summary>
     /// 显示一条提示。<paramref name="durationMs"/> 传 0 表示常驻，直到下一条消息覆盖。
     /// </summary>
     public void Show(string message, ToastKind kind = ToastKind.Info, int? durationMs = null)
+        => ShowCore(message, kind, durationMs);
+
+    internal void ShowAction(string message, ToastKind kind, string label, Action action, int? durationMs = null)
+        => ShowCore(message, kind, durationMs, label, action);
+
+    private void ShowCore(string message, ToastKind kind, int? durationMs, string? label = null, Action? action = null)
     {
         if (_root == null || _text == null || _icon == null) return;
 
@@ -50,15 +62,24 @@ public partial class ToastHostControl : UserControl
         StopHideTimer();
 
         _text.Text = message;
+        _action = action;
+        if (_actionButton != null)
+        {
+            _actionButton.Content = label;
+            _actionButton.IsVisible = action != null;
+        }
+        if (_dismissButton != null) _dismissButton.IsVisible = action != null;
+        _root.Cursor = action == null ? new Cursor(StandardCursorType.Hand) : Cursor.Default;
         var (icon, stateClass) = kind switch
         {
             ToastKind.Success => ("\uE73E", "success"),
             ToastKind.Error => ("\uE711", "error"),
+            ToastKind.Warning => ("\uE7BA", "warning"),
             _ => ("\uE946", "")
         };
 
         _icon.Text = icon;
-        foreach (var cls in new[] { "success", "error" })
+        foreach (var cls in new[] { "success", "error", "warning" })
         {
             _root.Classes.Remove(cls);
             _icon.Classes.Remove(cls);
@@ -74,7 +95,7 @@ public partial class ToastHostControl : UserControl
         _root.IsVisible = true;
         Dispatcher.UIThread.Post(() =>
         {
-            if (_root == null) return;
+            if (!_root.IsVisible || _hideTimer != null) return;
             _root.Classes.Add("visible");
         }, DispatcherPriority.Render);
 
@@ -87,13 +108,26 @@ public partial class ToastHostControl : UserControl
     }
 
     public void Hide()
+        => Hide(animate: true);
+
+    internal bool IsShowing => _root?.IsVisible == true && _hideTimer == null;
+
+    internal void HideImmediately() => Hide(animate: false);
+
+    private void Hide(bool animate)
     {
         if (_root == null) return;
         _stayTimer?.Stop();
         _stayTimer = null;
         _root.Classes.Remove("visible");
+        _action = null;
+        StopHideTimer();
+        if (!animate)
+        {
+            _root.IsVisible = false;
+            return;
+        }
 
-        _hideTimer?.Stop();
         _hideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(FadeOutMs) };
         _hideTimer.Tick += (_, _) =>
         {
@@ -118,7 +152,19 @@ public partial class ToastHostControl : UserControl
         _hideTimer = null;
     }
 
-    private void OnToastPointerPressed(object? sender, PointerPressedEventArgs e) => Hide();
+    private void OnToastPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (_dismissButton?.IsVisible != true) Hide();
+    }
+
+    private void OnToastAction(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        var action = _action;
+        Hide();
+        action?.Invoke();
+    }
+
+    private void OnToastDismiss(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => Hide();
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {

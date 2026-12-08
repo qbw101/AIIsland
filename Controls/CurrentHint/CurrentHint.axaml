@@ -5,16 +5,17 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:ci="http://classisland.tech/schemas/xaml/core"
     xmlns:models="clr-namespace:ClassIsland.AISmartClass.Models"
-    FontSize="{Binding Settings.FontSize, FallbackValue=14}">
+    Classes="aiIslandComponent"
+    Classes.custom-font="{Binding Settings.FollowClassIslandAppearance, Converter={x:Static BoolConverters.Not}}">
 
     <ci:ComponentBase.Styles>
         <StyleInclude Source="avares://ClassIsland.AISmartClass/Styles/ComponentStyles.axaml"/>
     </ci:ComponentBase.Styles>
 
     <Border Classes="aiIslandRoot">
-        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+        <Grid Classes="aiIslandLayout" ColumnDefinitions="Auto,*">
             <TextBlock Grid.Column="0" Classes="aiIslandIcon" Text="&#xE003;"/>
-            <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+            <StackPanel Classes="aiIslandText" Grid.Column="1">
                 <TextBlock Classes="aiIslandLabel" Text="贴心提示"/>
                 <TextBlock Classes="aiIslandBody"
                            Text="{Binding Hint}"

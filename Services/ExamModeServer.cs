@@ -912,6 +912,14 @@ public class ExamModeServer : IDisposable
         {
             // 浏览器暂停或拖动进度时会主动中断旧连接。
         }
+        catch (ObjectDisposedException)
+        {
+            // 页面关闭或切换音频源时响应流已被释放，属于正常中断。
+        }
+        catch (IOException)
+        {
+            // 客户端提前断开连接（关闭页面、切歌、网络中断）。
+        }
         catch (Exception ex)
         {
             Logger.Error($"[ExamMode] 输出听力文件失败: {ex}");

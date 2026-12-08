@@ -12,19 +12,15 @@ namespace ClassIsland.AISmartClass.Services;
 /// </summary>
 public sealed class LocationService
 {
-    private readonly Func<string> _getClassIslandInstallDirectory;
+    private readonly ClassIslandSettingsProvider _provider;
 
     public LocationService(Func<string>? getClassIslandInstallDirectory = null)
     {
-        _getClassIslandInstallDirectory = getClassIslandInstallDirectory ?? (static () => "");
+        _provider = new ClassIslandSettingsProvider(getClassIslandInstallDirectory ?? (static () => ""));
     }
 
     /// <summary>
     /// 从 ClassIsland 本地设置获取地理位置。
     /// </summary>
-    public Task<GeoLocation?> GetLocationAsync(CancellationToken ct = default)
-    {
-        var provider = new ClassIslandSettingsProvider(_getClassIslandInstallDirectory);
-        return provider.GetLocationAsync(ct);
-    }
+    public Task<GeoLocation?> GetLocationAsync(CancellationToken ct = default) => _provider.GetLocationAsync(ct);
 }

@@ -1,0 +1,31 @@
+<Project>
+    <PropertyGroup>
+        <AIIslandVersionCore>2.0.0</AIIslandVersionCore>
+        <AIIslandVersionStage>beta</AIIslandVersionStage>
+        <AIIslandVersionSequence>1</AIIslandVersionSequence>
+
+        <_AIIslandProductVersion>$(AIIslandVersionCore)</_AIIslandProductVersion>
+        <_AIIslandProductVersion Condition="'$(AIIslandVersionStage)' != 'stable'">$(AIIslandVersionCore)-$(AIIslandVersionStage).$(AIIslandVersionSequence)</_AIIslandProductVersion>
+        <Version>$(_AIIslandProductVersion)</Version>
+        <AssemblyVersion>$(AIIslandVersionCore).0</AssemblyVersion>
+
+        <!-- ClassIsland compares System.Version, which needs a numeric revision. -->
+        <_AIIslandStageOffset Condition="'$(AIIslandVersionStage)' == 'alpha'">0</_AIIslandStageOffset>
+        <_AIIslandStageOffset Condition="'$(AIIslandVersionStage)' == 'beta'">20000</_AIIslandStageOffset>
+        <_AIIslandStageOffset Condition="'$(AIIslandVersionStage)' == 'rc'">40000</_AIIslandStageOffset>
+        <_AIIslandStageOffset Condition="'$(AIIslandVersionStage)' == 'stable'">60000</_AIIslandStageOffset>
+        <_AIIslandValidSequence>$([System.Text.RegularExpressions.Regex]::IsMatch('$(AIIslandVersionSequence)', '^([1-9][0-9]{0,3}|1[0-9]{4})$'))</_AIIslandValidSequence>
+        <AIIslandManifestVersion Condition="'$(_AIIslandStageOffset)' != '' And '$(_AIIslandValidSequence)' == 'True' And '$(AIIslandVersionStage)' != 'stable'">$(AIIslandVersionCore).$([MSBuild]::Add($(_AIIslandStageOffset), $(AIIslandVersionSequence)))</AIIslandManifestVersion>
+        <AIIslandManifestVersion Condition="'$(AIIslandVersionStage)' == 'stable' And '$(AIIslandVersionSequence)' == '0'">$(AIIslandVersionCore).$(_AIIslandStageOffset)</AIIslandManifestVersion>
+        <FileVersion>$(AIIslandManifestVersion)</FileVersion>
+    </PropertyGroup>
+
+    <Target Name="ValidateAIIslandVersion" BeforeTargets="PrepareForBuild">
+        <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(AIIslandVersionCore)', '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'))"
+               Text="AIIslandVersionCore in Version.props must use MAJOR.MINOR.PATCH without leading zeros." />
+        <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(AIIslandVersionStage)', '^(alpha|beta|rc|stable)$')) Or '$(AIIslandManifestVersion)' == ''"
+               Text="Use alpha, beta or rc with a sequence from 1 to 19999, or stable with sequence 0 in Version.props." />
+        <Error Condition="'$(Version)' != '$(_AIIslandProductVersion)' Or '$(AssemblyVersion)' != '$(AIIslandVersionCore).0' Or '$(FileVersion)' != '$(AIIslandManifestVersion)'"
+               Text="Set the AIIsland version in Version.props so the plugin, AgentHost and manifest stay in sync." />
+    </Target>
+</Project>

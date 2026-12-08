@@ -33,7 +33,7 @@ internal sealed record WebSearchOutcome(
 /// <param name="TimeoutSeconds">单次检索超时秒数，限制在 3-30。</param>
 /// <param name="AiEndpoint">AI 对话接口地址，用于推导 DeepSeek 官方搜索端点。</param>
 /// <param name="AiApiKey">AI 对话的 API Key，复用给 DeepSeek 官方搜索，不额外配置。</param>
-/// <param name="EnableDeepSeekFallback">是否允许 OpenSERP 无有效结果时改用 DeepSeek 官方搜索。</param>
+/// <param name="EnableDeepSeekFallback">是否开放 DeepSeek 官方搜索/Fetch 的自主调用与自动兜底；字段名保留以兼容旧配置。</param>
 internal sealed record WebSearchConfig(
     string Endpoint,
     string Engine,

@@ -9,8 +9,7 @@ internal sealed record ChatToolCall(string Id, string Name, string Arguments);
 /// <summary>
 /// 内部聊天消息，仅用于组装 Chat Completions 请求体的 messages 数组。
 /// <para>
-/// AIIsland 不做多轮对话历史管理，这里的消息列表只服务两类场景：
-/// 单轮的 system + user，以及「模型调用工具 → 回传结果 → 再回答」的两轮工具回传。
+/// 支持单轮问答、工具回传，以及独立 AgentHost 传回的多轮消息。
 /// 不进入公开 API，避免把内部协议暴露给插件调用方。
 /// </para>
 /// </summary>
@@ -27,6 +26,8 @@ internal sealed class ChatMessage
 
     /// <summary>tool 消息对应的调用 id。</summary>
     public string? ToolCallId { get; init; }
+    // Some thinking APIs require this on assistant tool-call messages in the same turn.
+    public string? ReasoningContent { get; init; }
 
     public static ChatMessage System(string text) => new()
     {
@@ -92,11 +93,11 @@ internal sealed class ChatMessage
         {
             // 模型请求工具时正文常为空串；部分厂商要求显式 null，回传时统一成 null
             var content = Content is string text && text.Length == 0 ? null : Content;
-            return new
+            var payload = new Dictionary<string, object?>
             {
-                role = Role,
-                content,
-                tool_calls = ToolCalls.Select(call => new
+                ["role"] = Role,
+                ["content"] = content,
+                ["tool_calls"] = ToolCalls.Select(call => new
                 {
                     id = call.Id,
                     type = "function",
@@ -107,6 +108,8 @@ internal sealed class ChatMessage
                     }
                 }).ToArray()
             };
+            if (ReasoningContent != null) payload["reasoning_content"] = ReasoningContent;
+            return payload;
         }
 
         return new

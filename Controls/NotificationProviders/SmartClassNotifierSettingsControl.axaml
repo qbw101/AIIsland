@@ -104,11 +104,12 @@
             <Border Classes="setting-row">
                 <StackPanel Spacing="10">
                     <TextBlock Text="提醒时机" Classes="row-title"/>
-                    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="18" RowSpacing="8">
+                    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="18" RowSpacing="8">
                         <CheckBox Content="智能每日简报" IsChecked="{Binding Settings.EnableBeforeSchoolReminder, Mode=TwoWay}"/>
                         <CheckBox Grid.Column="1" Content="课间开始" IsChecked="{Binding Settings.EnableBeforeClassReminder, Mode=TwoWay}"/>
                         <CheckBox Grid.Row="1" Content="最后一节课结束" IsChecked="{Binding Settings.EnableAfterSchoolSummary, Mode=TwoWay}"/>
                         <CheckBox Grid.Row="1" Grid.Column="1" Content="换课提醒" IsChecked="{Binding Settings.EnableClassChangeAlert, Mode=TwoWay}"/>
+                        <CheckBox Grid.Row="2" Content="播放音乐时" IsChecked="{Binding Settings.EnableMusicIsland, Mode=TwoWay}"/>
                     </Grid>
 
                     <Border Background="{DynamicResource ControlStrokeColorDefaultBrush}" Height="1" Margin="0,4"/>

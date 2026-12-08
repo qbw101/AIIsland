@@ -182,7 +182,7 @@ internal sealed partial class WebFetchService
         return snippet.Length <= 160 ? snippet : snippet[..160] + "…";
     }
 
-    private static bool TryNormalizeUrl(string url, out Uri uri, out string error)
+    internal static bool TryNormalizeUrl(string url, out Uri uri, out string error)
     {
         uri = null!;
         error = "";
@@ -221,7 +221,7 @@ internal sealed partial class WebFetchService
     /// 解析主机并校验目标地址。模型可能被页面内容诱导去访问内网服务，
     /// 环回、内网、链路本地（含 169.254.169.254 元数据地址）与组播/保留段全部拒绝。
     /// </summary>
-    private static async Task<bool> IsHostAllowedAsync(Uri uri, CancellationToken ct)
+    internal static async Task<bool> IsHostAllowedAsync(Uri uri, CancellationToken ct)
     {
         if (uri.HostNameType is UriHostNameType.IPv4 or UriHostNameType.IPv6)
             return !IsBlockedAddress(IPAddress.Parse(uri.Host));

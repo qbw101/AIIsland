@@ -1,0 +1,200 @@
+<Window x:Class="ClassIsland.AISmartClass.Views.IslandAssistantWindow" x:Name="AssistantWindowRoot"
+    xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:fa="clr-namespace:FluentAvalonia.UI.Controls;assembly=FluentAvalonia"
+    xmlns:vm="clr-namespace:ClassIsland.AISmartClass.Views"
+    xmlns:controls="clr-namespace:ClassIsland.AISmartClass.Controls"
+    xmlns:assistant="clr-namespace:ClassIsland.AISmartClass.Controls.IslandAssistant"
+    Title="岛上助手 · AIIsland Agent" Width="1120" Height="740" MinWidth="820" MinHeight="560"
+    WindowStartupLocation="CenterScreen" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+    FontFamily="{DynamicResource AppFont}" Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+    <Window.Resources>
+        <ResourceDictionary><ResourceDictionary.MergedDictionaries>
+            <ResourceInclude Source="avares://ClassIsland.AISmartClass/Styles/AssistantIcons.axaml"/>
+            <ResourceInclude Source="avares://FluentAvalonia/Styling/ControlThemes/FAControls/ProgressRingStyles.axaml"/>
+        </ResourceDictionary.MergedDictionaries></ResourceDictionary>
+    </Window.Resources>
+    <Window.Styles>
+        <StyleInclude Source="avares://ClassIsland.AISmartClass/Styles/AssistantUiStyles.axaml"/>
+        <Style Selector="ListBoxItem">
+            <Setter Property="Padding" Value="10"/><Setter Property="Margin" Value="0,2"/>
+            <Setter Property="CornerRadius" Value="6"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        </Style>
+        <Style Selector="TextBlock.caption">
+            <Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
+        </Style>
+        <Style Selector="Button.session-actions">
+            <Setter Property="Width" Value="26"/><Setter Property="Height" Value="26"/>
+            <Setter Property="MinHeight" Value="26"/><Setter Property="Padding" Value="0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Button.chip">
+            <Setter Property="Padding" Value="12,8"/><Setter Property="CornerRadius" Value="8"/><Setter Property="FontSize" Value="12"/>
+        </Style>
+        <Style Selector="Border.bubble.user">
+            <Setter Property="Background" Value="{DynamicResource ControlFillColorSecondaryBrush}"/>
+            <Setter Property="Padding" Value="16,12"/><Setter Property="CornerRadius" Value="12"/>
+        </Style>
+        <Style Selector="Border.composer:focus-within">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}"/>
+        </Style>
+        <Style Selector="Border.composer.file-drag">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource AccentFillColorTertiaryBrush}"/>
+        </Style>
+        <Style Selector="TextBox#PromptBox /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+        </Style>
+    </Window.Styles>
+    <Grid ColumnDefinitions="232,*">
+        <Border Background="{DynamicResource SolidBackgroundFillColorSecondaryBrush}" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,1,0">
+            <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="12,20,12,12">
+                <StackPanel Orientation="Horizontal" Spacing="10" Margin="8,0,0,4">
+                    <Image Source="avares://ClassIsland.AISmartClass/icon.png" Width="30" Height="30"/>
+                    <StackPanel Spacing="2"><TextBlock Text="岛上助手" FontSize="17" FontWeight="SemiBold"/><TextBlock Text="AIIsland Agent" Classes="caption"/></StackPanel>
+                </StackPanel>
+                <Button Grid.Row="1" x:Name="NewSessionButton" Margin="0,20,0,18" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                        IsEnabled="{Binding Presentation.State.CanStart}" Click="OnNewSession" ToolTip.Tip="新会话 (Ctrl+N)">
+                    <StackPanel Classes="icon-label" Orientation="Horizontal" Spacing="10"><PathIcon Data="{StaticResource FluentAdd}" Classes="fluent-icon"/><TextBlock Text="新会话"/></StackPanel>
+                </Button>
+                <TextBlock Grid.Row="2" Text="最近会话" Classes="caption" Margin="10,0,0,8"/>
+                <ListBox Grid.Row="3" x:Name="SessionList" Background="Transparent" BorderThickness="0"
+                         IsEnabled="{Binding Presentation.State.CanStart}" SelectionChanged="OnSessionSelectionChanged">
+                    <ListBox.ItemTemplate><DataTemplate DataType="vm:AssistantSessionItem">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                            <TextBlock Text="{Binding Title}" FontSize="13" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" VerticalAlignment="Center"/>
+                            <Button Grid.Column="1" Classes="quiet session-actions" ToolTip.Tip="会话操作" AutomationProperties.Name="会话操作"
+                                    Tag="{Binding Id}" Click="OnSessionActions">
+                                <PathIcon Data="{StaticResource FluentMore}" Classes="fluent-icon" Width="16" Height="16"/>
+                            </Button>
+                        </Grid>
+                    </DataTemplate></ListBox.ItemTemplate>
+                </ListBox>
+                <StackPanel Grid.Row="4" Spacing="8" Margin="0,12,0,0">
+                    <TextBlock x:Name="SessionNotice" Classes="caption" TextWrapping="Wrap"/>
+                    <Button Classes="quiet" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="OnOpenDropWindow" ToolTip.Tip="{Binding FileDropTip}">
+                        <StackPanel Classes="icon-label" Orientation="Horizontal" Spacing="10"><PathIcon Data="{StaticResource FluentAttach}" Classes="fluent-icon"/><TextBlock Text="文件投递窗"/></StackPanel>
+                    </Button>
+                    <Button x:Name="AgentSettingsButton" Classes="quiet" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="OnOpenAgentSettings">
+                        <StackPanel Classes="icon-label" Orientation="Horizontal" Spacing="10"><PathIcon Data="{StaticResource FluentSettings}" Classes="fluent-icon"/><TextBlock Text="Agent 设置"/></StackPanel>
+                    </Button>
+                    <TextBlock Text="{Binding HistoryLabel}" Classes="caption" FontSize="11" Margin="12,0"/>
+                    <TextBlock Text="{Binding ShortcutStatus.Error}" IsVisible="{Binding ShortcutStatus.HasError}" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource SystemFillColorCautionBrush}"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+        <Grid Grid.Column="1" RowDefinitions="Auto,*">
+            <Grid Margin="24,14,24,14">
+                <TextBlock Text="{Binding CurrentTitle}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+            </Grid>
+            <Grid Grid.Row="1" RowDefinitions="*,Auto,Auto,*" x:Name="ConversationLayout" Margin="24,0,24,0">
+                <assistant:AssistantConversationView x:Name="ConversationView" Grid.Row="0" Grid.RowSpan="2"
+                    FontFamily="{DynamicResource AppFont}" FontSize="{DynamicResource MainWindowBodyFontSize}"
+                    FontWeight="{DynamicResource AssistantBodyFontWeight}"
+                    IsVisible="{Binding HasConversation}"/>
+                <StackPanel Grid.Row="1" IsVisible="{Binding !HasConversation}" Spacing="16" HorizontalAlignment="Center" MaxWidth="620" Margin="0,0,0,28">
+                    <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
+                        <Image Source="avares://ClassIsland.AISmartClass/icon.png" Width="38" Height="38" VerticalAlignment="Center"/><TextBlock Text="有什么可以帮你？" FontSize="27" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <TextBlock Text="查询课表、查找资料，或一起梳理你的想法。" Classes="caption" TextWrapping="Wrap" TextAlignment="Center"/>
+                    <WrapPanel HorizontalAlignment="Center">
+                        <Button Content="明天有哪些课？" Classes="chip" Margin="4" Click="OnSuggestion"/>
+                        <Button Content="帮我查找最新资料" Classes="chip" Margin="4" Click="OnSuggestion"/>
+                        <Button Content="阅读并总结一个网页" Classes="chip" Margin="4" Click="OnSuggestion"/>
+                        <Button Content="帮我梳理一个想法" Classes="chip" Margin="4" Click="OnSuggestion"/>
+                    </WrapPanel>
+                </StackPanel>
+                <StackPanel Grid.Row="2" MaxWidth="800" HorizontalAlignment="Stretch" Spacing="8" Margin="0,8,0,0">
+                    <Border IsVisible="{Binding ShowStatusText}" Padding="12,10" CornerRadius="8" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+                        <StackPanel Spacing="6">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <fa:ProgressRing Width="16" Height="16" IsActive="{Binding Presentation.ShowSpinner}" IsVisible="{Binding Presentation.ShowSpinner}"/>
+                                <TextBlock Text="{Binding Presentation.State.Title}" FontSize="12" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding Presentation.State.RecordingTime}" Classes="caption" IsVisible="{Binding Presentation.State.IsRecording}"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding StatusMessage}" Classes="caption" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding Presentation.State.TranscriptNotice}" Classes="caption" TextWrapping="Wrap" IsVisible="{Binding Presentation.State.IsWaiting}"/>
+                            <Expander Header="对照原始识别文字" IsVisible="{Binding Presentation.State.IsWaiting}">
+                                <ScrollViewer MaxHeight="80"><SelectableTextBlock Text="{Binding Presentation.State.RawTranscript}" TextWrapping="Wrap" FontSize="12"/></ScrollViewer>
+                            </Expander>
+                            <ProgressBar Height="3" Minimum="0" Maximum="100" Value="{Binding Presentation.ProgressValue}" IsVisible="{Binding Presentation.ShowDeterminate}"/>
+                            <ProgressBar Height="3" Minimum="0" Maximum="100" Value="{Binding Presentation.AudioValue}" IsVisible="{Binding Presentation.State.IsRecording}"/>
+                        </StackPanel>
+                    </Border>
+                    <Button x:Name="WorkspaceButton" Classes="quiet" Click="OnWorkspaceClick" HorizontalAlignment="Left"
+                            IsEnabled="{Binding Presentation.State.CanStart}" ToolTip.Tip="当前会话的资料目录">
+                        <TextBlock x:Name="WorkspaceLabel" Text="选择工作区" MaxWidth="230" TextTrimming="CharacterEllipsis"/>
+                    </Button>
+                    <Border x:Name="ComposerBorder" Classes="composer" Padding="14,12" CornerRadius="12" BorderThickness="1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" Background="{DynamicResource ControlFillColorDefaultBrush}">
+                        <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+                            <!-- 敏感操作确认：生成暂停在这里，直到允许或拒绝 -->
+                            <Border Grid.Row="0" Margin="0,0,0,8" Padding="12,10" CornerRadius="8"
+                                    IsVisible="{Binding Presentation.State.HasInlineApproval}"
+                                    Background="{DynamicResource ControlFillColorSecondaryBrush}"
+                                    BorderThickness="1"
+                                    BorderBrush="{DynamicResource SystemFillColorCautionBrush}">
+                                <StackPanel Spacing="6">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <TextBlock Text="{Binding Presentation.State.Approval.Title}" FontSize="13" FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Grid.Column="1" Text="需要你确认" Classes="caption" VerticalAlignment="Center"/>
+                                    </Grid>
+                                    <TextBlock Text="{Binding Presentation.State.Approval.Detail}" Classes="caption"
+                                               TextWrapping="Wrap" MaxHeight="64" TextTrimming="CharacterEllipsis"/>
+                                    <SelectableTextBlock Text="{Binding Presentation.State.Approval.Path}" Classes="caption"
+                                                         TextWrapping="Wrap" IsVisible="{Binding Presentation.State.Approval.HasPath}"/>
+                                    <Expander Header="{Binding Presentation.State.Approval.PreviewTitle}" IsVisible="{Binding Presentation.State.Approval.HasPreview}">
+                                        <ScrollViewer MaxHeight="128" HorizontalScrollBarVisibility="Disabled">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Text="修改前" FontWeight="SemiBold" IsVisible="{Binding Presentation.State.Approval.HasBeforeText}"/>
+                                                <SelectableTextBlock Text="{Binding Presentation.State.Approval.BeforeText}" TextWrapping="Wrap"
+                                                                     IsVisible="{Binding Presentation.State.Approval.HasBeforeText}"/>
+                                                <TextBlock Text="{Binding Presentation.State.Approval.PreviewContentLabel}" FontWeight="SemiBold"/>
+                                                <SelectableTextBlock Text="{Binding Presentation.State.Approval.AfterText}" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                        </ScrollViewer>
+                                    </Expander>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button Content="{Binding Presentation.State.Approval.AcceptLabel}" ToolTip.Tip="{Binding Presentation.State.Approval.AcceptHint}" Classes="primary" Click="OnApproveApproval"
+                                                Tag="{Binding Presentation.State.Approval}"/>
+                                        <Button Content="另存为" IsVisible="{Binding Presentation.State.Approval.CanSaveAs}"
+                                                Click="OnApprovalSaveAs" Tag="{Binding Presentation.State.Approval}"/>
+                                        <Button Content="拒绝" ToolTip.Tip="{Binding ShortcutStatus.Reject}" Click="OnRejectApproval"
+                                                Tag="{Binding Presentation.State.Approval}"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                            <ScrollViewer Grid.Row="1" MaxHeight="180" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                <StackPanel x:Name="AttachmentList" Spacing="5"/>
+                            </ScrollViewer>
+                            <TextBox Grid.Row="2" x:Name="PromptBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="160" BorderThickness="0" Background="Transparent" Padding="0" FontSize="14" IsEnabled="{Binding CanEditPrompt}" IsVisible="{Binding !Presentation.State.HasApproval}" Watermark="输入问题，拖入文件，或点击回形针添加附件…"/>
+                            <Button Grid.Row="3" Content="恢复原文" Classes="quiet" HorizontalAlignment="Left" Click="OnRestoreTranscript" IsVisible="{Binding Presentation.State.IsWaiting}" Margin="0,4"/>
+                            <Grid Grid.Row="4" ColumnDefinitions="*,Auto" Margin="0,10,0,0" ColumnSpacing="8">
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding ModelLabel}" Classes="caption" MaxWidth="110" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ModelLabel}" VerticalAlignment="Center"/>
+                                    <assistant:AssistantReasoningPicker x:Name="ReasoningPicker"/>
+                                    <assistant:AssistantContextIndicator x:Name="ContextIndicator"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                    <Button x:Name="ScreenshotButton" Classes="quiet icon-action" Click="OnScreenshot" ToolTip.Tip="{Binding ScreenshotTip}"
+                                            ToolTip.ShowOnDisabled="True" AutomationProperties.Name="截图提问" IsVisible="{Binding ShowScreenshotButton}" IsEnabled="{Binding CanTakeScreenshot}">
+                                        <PathIcon Data="{StaticResource FluentScreenshot}" Classes="fluent-icon"/>
+                                    </Button>
+                                    <Button x:Name="AttachButton" Classes="quiet icon-action" Click="OnAttachFiles" ToolTip.Tip="添加附件 (Ctrl+U) · 也可拖入文件" AutomationProperties.Name="添加附件" IsEnabled="{Binding CanAddAttachments}"><PathIcon Data="{StaticResource FluentAttach}" Classes="fluent-icon"/></Button>
+                                    <Button x:Name="RecordButton" Classes="quiet icon-action" Click="OnRecord" ToolTip.Tip="{Binding RecordTip}" AutomationProperties.Name="语音输入" IsVisible="{Binding Presentation.State.CanStart}"><PathIcon Data="{StaticResource FluentMicrophone}" Classes="fluent-icon"/></Button>
+                                    <Button Content="结束录音" Click="OnStop" IsVisible="{Binding Presentation.State.IsRecording}"/>
+                                    <Button Content="取消" Click="OnCancel" IsVisible="{Binding Presentation.State.CanCancel}"/>
+                                    <Button Content="确认并发送" x:Name="ConfirmButton" Click="OnConfirm" Classes="primary" IsEnabled="{Binding HasPrompt}" IsVisible="{Binding Presentation.State.IsWaiting}"/>
+                                    <Button Content="拒绝" ToolTip.Tip="{Binding ShortcutStatus.Reject}" Click="OnRejectTranscript" IsVisible="{Binding Presentation.State.IsWaiting}"/>
+                                    <Button x:Name="SendButton" Classes="primary icon-action" Click="OnSend" ToolTip.Tip="发送 (Enter)" AutomationProperties.Name="发送消息" IsEnabled="{Binding CanSend}" IsVisible="{Binding Presentation.State.CanStart}"><PathIcon Data="{StaticResource FluentSend}" Classes="fluent-icon"/></Button>
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+                <TextBlock Grid.Row="3" Margin="0,10,0,12" Classes="caption" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Top" Text="Enter 发送 · Shift+Enter 换行 · Esc 取消 · AI 内容请核实"/>
+            </Grid>
+        </Grid>
+        <controls:ToastHostControl x:Name="Toast" Grid.ColumnSpan="2" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="24"/>
+    </Grid>
+</Window>

@@ -35,6 +35,8 @@ public class SmartClassNotifier : NotificationProviderBase<SmartClassNotifierSet
     private readonly WindowsSystemContextService _systemContext;
     private readonly LocationService _locationService;
     private readonly IWeatherService? _weatherService;
+    private readonly object _weatherGate = new();
+    private Task<WindowsSystemContextService.WeatherSnapshot?>? _officialWeatherRequest;
     private readonly DailyBriefingDataService _dailyBriefingData = new();
     private readonly HolidayCalendarService _holidayCalendar = new();
 
@@ -601,10 +603,10 @@ public class SmartClassNotifier : NotificationProviderBase<SmartClassNotifierSet
 
     private void CheckMusicReminder(object? state)
     {
-        if (Settings == null || !Settings.EnableThoughtfulReminder || !Settings.EnableMusicReminder)
+        if (Settings == null || !Settings.EnableThoughtfulReminder || !Settings.EnableMusicIsland)
             return;
         EnsureWindowsContextAvailability();
-        if (!Settings.EnableMusicReminder) return;
+        if (!Settings.EnableMusicIsland) return;
         if (LessonSnapshotService.Capture().IsOnClass) return;
         if (Interlocked.Exchange(ref _musicChecking, 1) == 1) return;
         _ = CheckMusicReminderAsync();
@@ -1069,44 +1071,24 @@ public class SmartClassNotifier : NotificationProviderBase<SmartClassNotifierSet
     private async Task<WindowsSystemContextService.WeatherSnapshot?> GetWeatherSnapshotAsync(
         CancellationToken ct)
     {
-        Logger.Info($"[天气] 开始检索；官方服务={(_weatherService == null ? "未注入" : "已注入")}，" +
-                    $"官方缓存={_weatherService?.IsWeatherRefreshed == true}");
+        Logger.Info($"[天气] 开始检索；官方服务={(_weatherService == null ? "未注入" : "已注入")}");
 
-        if (_weatherService != null)
+        if (_weatherService is { } weatherService)
         {
-            try
+            ct.ThrowIfCancellationRequested();
+            Task<WindowsSystemContextService.WeatherSnapshot?> pending;
+            lock (_weatherGate)
             {
-                if (!_weatherService.IsWeatherRefreshed)
-                {
-                    Logger.Info("[天气] ClassIsland 天气尚未刷新，开始主动刷新");
-                    await _weatherService.QueryWeatherAsync().WaitAsync(ct).ConfigureAwait(false);
-                    Logger.Info($"[天气] ClassIsland 主动刷新结束；刷新状态={_weatherService.IsWeatherRefreshed}");
-                }
-
-                if (_weatherService.IsWeatherRefreshed)
-                {
-                    var officialWeather = TryReadClassIslandWeatherSnapshot();
-                    if (officialWeather != null)
-                    {
-                        LogWeatherResult("ClassIsland 官方天气缓存", officialWeather);
-                        return officialWeather;
-                    }
-
-                    Logger.Warn("[天气] ClassIsland 已刷新但无法读取 LastWeatherInfo，转用小米天气回退");
-                }
-                else
-                {
-                    Logger.Warn("[天气] ClassIsland 天气刷新未成功，转用小米天气回退");
-                }
+                if (_officialWeatherRequest is not { IsCompleted: false })
+                    _officialWeatherRequest = ReadOfficialWeatherAsync(weatherService);
+                pending = _officialWeatherRequest;
             }
-            catch (OperationCanceledException)
+            if (await pending.WaitAsync(ct).ConfigureAwait(false) is { } officialWeather)
             {
-                throw;
+                LogWeatherResult("ClassIsland 官方天气缓存", officialWeather);
+                return officialWeather;
             }
-            catch (Exception ex)
-            {
-                Logger.Error(ex, "调用 ClassIsland 官方天气服务失败，转用小米天气回退");
-            }
+            Logger.Warn("[天气] ClassIsland 没有可用的天气数据，转用小米天气回退");
         }
         else
         {
@@ -1131,6 +1113,30 @@ public class SmartClassNotifier : NotificationProviderBase<SmartClassNotifierSet
 
         LogWeatherResult("小米天气回退", fallbackWeather);
         return fallbackWeather;
+    }
+
+    private async Task<WindowsSystemContextService.WeatherSnapshot?> ReadOfficialWeatherAsync(IWeatherService weatherService)
+    {
+        try
+        {
+            // 刷新会触发读取 Avalonia 控件的规则回调，快照也在同一条 UI 线程上读取。
+            return await Dispatcher.UIThread.InvokeAsync(async () =>
+            {
+                if (!weatherService.IsWeatherRefreshed)
+                    await weatherService.QueryWeatherAsync();
+                return weatherService.IsWeatherRefreshed ? TryReadClassIslandWeatherSnapshot() : null;
+            }).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            Logger.Warn("[天气] ClassIsland 天气服务未完成刷新");
+            return null;
+        }
+        catch (Exception ex)
+        {
+            Logger.Error(ex, "调用 ClassIsland 官方天气服务失败，转用小米天气回退");
+            return null;
+        }
     }
 
     private WindowsSystemContextService.WeatherSnapshot? TryReadClassIslandWeatherSnapshot()
@@ -1379,6 +1385,7 @@ public class SmartClassNotifier : NotificationProviderBase<SmartClassNotifierSet
         Settings.EnableTemperatureReminder = false;
         Settings.EnableWeatherAlertReminder = false;
         Settings.EnableMusicReminder = false;
+        Settings.EnableMusicIsland = false;
     }
 
     private List<string> GetTodayClassNames()

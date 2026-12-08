@@ -13,7 +13,9 @@ using Avalonia.Platform.Storage;
 using ClassIsland.AISmartClass.Controls;
 using ClassIsland.AISmartClass.Models;
 using ClassIsland.AISmartClass.Services;
+using ClassIsland.AISmartClass.Services.Assistant;
 using ClassIsland.AISmartClass.Services.NotificationProviders;
+using FluentAvalonia.UI.Controls;
 
 namespace ClassIsland.AISmartClass.Views;
 
@@ -28,13 +30,13 @@ public partial class WelcomeWizard : Window
     private bool _reminderSettingsInitialized;
     private bool _pluginListInitialized;
     private bool _personaSelectorInitialized;
+    private string _featureScope = WelcomeFeatureScope.Full;
+    private (bool Master, bool BeforeSchool, bool BeforeClass, bool AfterSchool, bool ClassChange, bool MusicIsland) _reminderDefaults;
     private const string WizardCustomPersonaId = "__custom__";
-    // 标记需要展开成子元素逐个入场的容器
-    private const string EntranceGroupTag = "entrance-group";
     private SmartClassNotifierSettings _welcomeReminderSettings = new();
     private DispatcherTimer? _welcomeAnimationTimer;
-    private DispatcherTimer? _contentAnimationTimer;
-    private DispatcherTimer? _transitionTimer;
+    private readonly WizardContentEntrance _contentEntrance = new();
+    private readonly WizardPageTransition _transition = new();
     private DispatcherTimer? _completionAnimationTimer;
     private AISettings _settings = new();
     private ToastHostControl? _toast;
@@ -43,26 +45,20 @@ public partial class WelcomeWizard : Window
     private bool _visionWarned;
     private TaskCompletionSource<bool>? _visionWarningCompletion;
 
+    // DeepSeek 官方联网：开关随接口地址出现，回填时避免把设置写脏
+    private bool _syncingDeepSeekWeb;
+
     // 导航防抖：上次导航时间，200ms 内的重复点击被忽略
     private DateTime _lastNavigateTime = DateTime.MinValue;
     private const int NavigateDebounceMs = 200;
 
-    private static readonly List<string> StepNames = new() { "开始", "功能预览", "接入 AI", "填写配置", "语气与角色", "贴心提醒", "完成" };
+    private static readonly List<string> StepNames = new() { "开始", "功能预览", "接入 AI", "填写配置", "语气与角色", "功能选择", "贴心提醒", "完成" };
 
     // 按钮动画：颜色瞬时切换（无 BrushTransition 避免闪烁），代码仅处理缩放
     private readonly List<Button> _animatedButtons = new();
     private readonly Dictionary<Button, ScaleTransform> _buttonTransforms = new();
     private readonly Dictionary<Button, DispatcherTimer> _buttonTimers = new();
     private const double PressScale = 0.98;
-
-    private sealed class ContentAnimationState
-    {
-        public required Control Control { get; init; }
-        public required TranslateTransform Offset { get; init; }
-        public Transform? OriginalTransform { get; init; }
-    }
-
-    private readonly List<ContentAnimationState> _contentAnimationStates = new();
 
     // 封面打字机效果：逐字输出 "AIIsland"，打完后光标闪烁
     private const string HeroTitleText = "AIIsland";
@@ -73,19 +69,38 @@ public partial class WelcomeWizard : Window
     private const double CaretBlinkPeriod = 1100;     // 光标一次明暗完整周期
 
     public event Action<AISettings>? WizardCompleted;
+    private readonly AssistantWelcomeStartup? _startupWelcome;
+    private CancellationTokenSource? _agentOffer;
+    private bool _agentIntroductionAvailable;
+    private Action<AISettings>? _saveModelSetup;
+
+    internal void EnableAgentIntroduction()
+    {
+        _agentIntroductionAvailable = true;
+        UpdateButtons();
+    }
 
     public WelcomeWizard()
     {
         InitializeComponent();
         _toast = this.FindControl<ToastHostControl>("Toast");
         WireVisionStatus();
+        WireDeepSeekWebOption();
         BuildStepIndicator();
         NavigateTo(1);
     }
 
+    internal WelcomeWizard(AssistantWelcomeStartup startupWelcome) : this() => _startupWelcome = startupWelcome;
+
     /// <summary>右下角轻提示，与设置页保持一致。</summary>
     private void ShowToast(string message, ToastKind kind = ToastKind.Info, int? durationMs = null)
         => _toast?.Show(message, kind, durationMs);
+
+    internal void ShowSaveFailure()
+    {
+        _completionNotified = false;
+        ShowToast("无法保存欢迎向导设置，请检查配置目录后重试。", ToastKind.Error);
+    }
 
     protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
     {
@@ -163,6 +178,14 @@ public partial class WelcomeWizard : Window
         RecommendedEndpointBox.Text = existingSettings.Endpoint;
         RecommendedModelBox.Text = existingSettings.Model;
         RecommendedKeyBox.Text = existingSettings.ApiKey;
+    }
+
+    internal static WelcomeWizard ForModelSetup(AISettings draft, Action<AISettings> save)
+    {
+        var wizard = new WelcomeWizard(draft) { Title = "为岛上助手接入 AI", _saveModelSetup = save };
+        wizard.PathOfflineBtn.IsVisible = false;
+        wizard.NavigateTo(3);
+        return wizard;
     }
 
     private void StartWelcomeAnimation()
@@ -274,79 +297,6 @@ public partial class WelcomeWizard : Window
         return 1 + (overshoot + 1) * Math.Pow(shifted, 3) + overshoot * Math.Pow(shifted, 2);
     }
 
-    private void StartContentEntrance(Border page)
-    {
-        StopContentEntrance();
-        var targets = CollectEntranceTargets(page.Child);
-        if (targets.Count == 0) return;
-
-        foreach (var child in targets)
-        {
-            var offset = new TranslateTransform(0, 14);
-            var original = child.RenderTransform as Transform;
-            child.Opacity = 0;
-            child.RenderTransform = original == null
-                ? offset
-                : new TransformGroup { Children = { original, offset } };
-
-            _contentAnimationStates.Add(new ContentAnimationState
-            {
-                Control = child,
-                Offset = offset,
-                OriginalTransform = original
-            });
-        }
-
-        if (_contentAnimationStates.Count == 0) return;
-
-        var startedAt = Environment.TickCount64;
-        _contentAnimationTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
-        _contentAnimationTimer.Tick += (_, _) =>
-        {
-            var elapsed = Environment.TickCount64 - startedAt;
-            var complete = true;
-
-            for (var i = 0; i < _contentAnimationStates.Count; i++)
-            {
-                var state = _contentAnimationStates[i];
-                var progress = EaseOutCubic(Progress(elapsed, 90 + i * 55, 330));
-                state.Control.Opacity = progress;
-                state.Offset.Y = 14 * (1 - progress);
-                complete &= progress >= 1;
-            }
-
-            if (complete) StopContentEntrance();
-        };
-        _contentAnimationTimer.Start();
-    }
-
-    /// <summary>
-    /// 收集页面上要参与入场动画的元素。
-    /// 页面根可以是 StackPanel、Grid 或任何容器；带 <c>Tag="entrance-group"</c> 的容器
-    /// 会展开成它的直接子元素（时间轴、左右两栏）逐个上浮，其余容器整体入场。
-    /// 这样每个步骤的进入节奏一致，不会出现某个页面整块直接出现的情况。
-    /// </summary>
-    private static List<Control> CollectEntranceTargets(Control? root)
-    {
-        var targets = new List<Control>();
-        if (root is not Panel panel)
-        {
-            if (root != null) targets.Add(root);
-            return targets;
-        }
-
-        foreach (var child in panel.Children)
-        {
-            if (child is Panel group &&
-                string.Equals(group.Tag as string, EntranceGroupTag, StringComparison.Ordinal))
-                targets.AddRange(group.Children);
-            else
-                targets.Add(child);
-        }
-
-        return targets;
-    }
-
     /// <summary>
     /// 完成页图标的收尾动画：光环由小到大铺开，图标带回弹落位，之后维持极轻的呼吸感。
     /// </summary>
@@ -396,18 +346,6 @@ public partial class WelcomeWizard : Window
     {
         _completionAnimationTimer?.Stop();
         _completionAnimationTimer = null;
-    }
-
-    private void StopContentEntrance()
-    {
-        _contentAnimationTimer?.Stop();
-        _contentAnimationTimer = null;
-        foreach (var state in _contentAnimationStates)
-        {
-            state.Control.Opacity = 1;
-            state.Control.RenderTransform = state.OriginalTransform;
-        }
-        _contentAnimationStates.Clear();
     }
 
     private void BuildStepIndicator()
@@ -501,8 +439,9 @@ public partial class WelcomeWizard : Window
                 _ => Page4Recommended
             },
             5 => PagePreferences,
-            6 => PagePluginAuth,
-            7 => Page5,
+            6 => PageFeatureScope,
+            7 => PagePluginAuth,
+            8 => Page5,
             _ => null
         };
     }
@@ -512,20 +451,19 @@ public partial class WelcomeWizard : Window
     /// </summary>
     private IEnumerable<Border> AllPages => new[]
     {
-        Page1, Page2, Page3, Page4Manual, Page4Recommended, PagePreferences, PagePluginAuth, Page5
+        Page1, Page2, Page3, Page4Manual, Page4Recommended, PagePreferences, PageFeatureScope, PagePluginAuth, Page5
     };
 
     private void NavigateTo(int step, bool forward = true)
     {
-        StopContentEntrance();
+        _contentEntrance.Stop();
         if (step != 6) StopCompletionAnimation();
 
         // ★ 中断旧动画：Stop timer + 把所有页面归零
         // 这样旧动画的中间状态不会残留，新动画从干净状态开始
-        if (_transitionTimer != null)
+        if (_transition.IsRunning)
         {
-            _transitionTimer.Stop();
-            _transitionTimer = null;
+            _transition.Finish();
             foreach (var p in AllPages)
             {
                 p.IsVisible = false;
@@ -547,7 +485,8 @@ public partial class WelcomeWizard : Window
         if (newPage == null) return;
 
         // 先完成插件检测和动态控件创建，再开始页面过渡，避免动画期间发生布局重排。
-        if (step == 6) UpdatePluginAuthSelection();
+        if (step == 6) ApplyFeatureScope();
+        if (step == 7) UpdatePluginAuthSelection();
         // 推荐平台列表同理：先填数据把高度定下来，动画期间不再变尺寸。
         if (step == 4 && _chosenPath == "recommended") PopulatePlatformList();
 
@@ -560,7 +499,7 @@ public partial class WelcomeWizard : Window
                 oldPage.Opacity = 1;
                 oldPage.RenderTransform = null;
             }
-            AnimatePageTransition(oldPage, newPage, forward);
+            _transition.Start(oldPage, newPage, forward);
         }
         else
         {
@@ -581,7 +520,7 @@ public partial class WelcomeWizard : Window
         else
         {
             StopWelcomeAnimation();
-            StartContentEntrance(newPage);
+            _contentEntrance.Start(newPage.Child);
         }
         if (step == 3) UpdatePathSelection();
         if (step == 4) UpdateVisionStatus();
@@ -590,70 +529,11 @@ public partial class WelcomeWizard : Window
             UpdateToneSelection();
             InitializePersonaSelector();
         }
-        if (step == 7)
+        if (step == 8)
         {
             BuildCompletePage();
             StartCompletionAnimation();
         }
-    }
-
-    /// <summary>
-    /// 安全的页面过渡动画。
-    /// 设计原则：
-    /// 1. 只操作 oldPage 和 newPage 的 Opacity/RenderTransform，不动 IsVisible（直到动画结束才设 IsVisible=false）
-    /// 2. 如果被 NavigateTo 中断，旧 timer 被 Stop，所有页面归零——不会有残留中间状态
-    /// 3. 动画结束时同步设置最终状态
-    /// </summary>
-    private void AnimatePageTransition(Border oldPage, Border newPage, bool forward)
-    {
-        var startOffset = forward ? 48.0 : -48.0;
-
-        newPage.IsVisible = true;
-        newPage.IsHitTestVisible = true;
-        newPage.Opacity = 0;
-        newPage.RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative);
-        var newTranslate = new TranslateTransform(startOffset, 0);
-        var newScale = new ScaleTransform(0.985, 0.985);
-        newPage.RenderTransform = new TransformGroup { Children = { newScale, newTranslate } };
-
-        oldPage.IsVisible = true;
-        oldPage.IsHitTestVisible = false;
-        oldPage.RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative);
-        var oldTranslate = new TranslateTransform();
-        var oldScale = new ScaleTransform(1, 1);
-        oldPage.RenderTransform = new TransformGroup { Children = { oldScale, oldTranslate } };
-
-        const double duration = 280;
-        var startedAt = Environment.TickCount64;
-        _transitionTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
-
-        _transitionTimer.Tick += (_, _) =>
-        {
-            var progress = Progress(Environment.TickCount64 - startedAt, 0, duration);
-            var ease = EaseOutCubic(progress);
-
-            newPage.Opacity = Math.Min(1, ease * 1.2);
-            newTranslate.X = startOffset * (1 - ease);
-            newScale.ScaleX = newScale.ScaleY = 0.985 + 0.015 * ease;
-
-            oldPage.Opacity = Math.Max(0, 1 - progress * 1.35);
-            oldTranslate.X = -startOffset * ease * 0.28;
-            oldScale.ScaleX = oldScale.ScaleY = 1 - 0.012 * ease;
-
-            if (progress >= 1)
-            {
-                _transitionTimer.Stop();
-                _transitionTimer = null;
-                newPage.Opacity = 1;
-                newPage.RenderTransform = null;
-                oldPage.IsVisible = false;
-                oldPage.IsHitTestVisible = true;
-                oldPage.Opacity = 0;
-                oldPage.RenderTransform = null;
-            }
-        };
-
-        _transitionTimer.Start();
     }
 
     private void UpdateButtons()
@@ -662,14 +542,26 @@ public partial class WelcomeWizard : Window
         var isFirst = _currentStep == 1;
         var isApiStep = _currentStep == 4;
 
+        AgentIntroductionButton.IsVisible = isLast && _agentIntroductionAvailable;
+        if (_saveModelSetup != null)
+        {
+            StepIndicator.IsVisible = false;
+            StepLabel.Text = isApiStep ? "填写模型配置" : "选择接入方式";
+            PrevBtn.IsVisible = isApiStep;
+            SkipBtn.IsVisible = false;
+            NextBtn.IsVisible = isApiStep;
+            NextBtn.Content = "保存并返回";
+            return;
+        }
+
         PrevBtn.IsVisible = !isFirst;
-        SkipBtn.IsVisible = isApiStep || _currentStep == 5 || _currentStep == 6;
+        SkipBtn.IsVisible = isApiStep || _currentStep is 5 or 6 or 7;
         NextBtn.IsVisible = !(_currentStep == 3);
         NextBtn.Content = isLast
             ? "开始使用"
             : isFirst
                 ? "开始设置"
-                : isApiStep || _currentStep == 5 || _currentStep == 6
+                : isApiStep || _currentStep is 5 or 7
                     ? "保存并继续"
                     : "下一步";
     }
@@ -741,13 +633,36 @@ public partial class WelcomeWizard : Window
             await using var stream = await files[0].OpenReadAsync();
             using var reader = new System.IO.StreamReader(stream, System.Text.Encoding.UTF8);
             var json = await reader.ReadToEndAsync();
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                ShowToast("选中的文件是空的，请选择有效的配置文件", ToastKind.Error);
+                return;
+            }
 
-            var imported = System.Text.Json.JsonSerializer.Deserialize<AISettings>(json,
-                new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            AISettings? imported;
+            try
+            {
+                imported = System.Text.Json.JsonSerializer.Deserialize<AISettings>(json,
+                    new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                ShowToast("选中的文件不是有效的 AIIsland 配置文件", ToastKind.Error);
+                return;
+            }
 
             if (imported == null)
             {
                 ShowToast("配置文件为空或格式不正确", ToastKind.Error);
+                return;
+            }
+
+            if (_saveModelSetup != null)
+            {
+                var oldSettings = _settings;
+                _settings = imported;
+                _chosenPath = "import";
+                if (!SaveModelSetup()) _settings = oldSettings;
                 return;
             }
 
@@ -769,7 +684,8 @@ public partial class WelcomeWizard : Window
         }
         catch (Exception ex)
         {
-            Logger.Error($"欢迎向导导入配置失败: {ex.Message}");
+            // 用户选错文件属于可预期的操作失误，记警告即可，不必上报为错误
+            Logger.Warn($"欢迎向导导入配置失败: {ex.Message}");
             ShowToast($"导入失败：{ex.Message}", ToastKind.Error);
         }
     }
@@ -779,6 +695,11 @@ public partial class WelcomeWizard : Window
         if (IsDebounced) return;
         _lastNavigateTime = DateTime.Now;
         if (_currentStep <= 1) return;
+        if (_currentStep == 7)
+        {
+            NavigateTo(6, false);
+            return;
+        }
         if (_currentStep == 6)
         {
             NavigateTo(5, false);
@@ -804,7 +725,7 @@ public partial class WelcomeWizard : Window
 
     private async void OnNextClicked(object? sender, RoutedEventArgs e)
     {
-        if (IsDebounced) return;
+        if (IsDebounced || _agentOffer != null) return;
         _lastNavigateTime = DateTime.Now;
         if (_currentStep == 3)
         {
@@ -838,6 +759,13 @@ public partial class WelcomeWizard : Window
                 _settings.ApiKey = RecommendedKeyBox.Text?.Trim() ?? "";
                 _settings.Model = RecommendedModelBox.Text?.Trim() ?? "";
             }
+            // 换成了其他平台就不该继续带着 DeepSeek 官方联网，避免设置页出现无效开关
+            if (!IsDeepSeekEndpoint(_settings.Endpoint)) _settings.EnableDeepSeekSearchFallback = false;
+            if (_saveModelSetup != null)
+            {
+                SaveModelSetup();
+                return;
+            }
             SaveWizardBasics();
 
             // 模型明确不支持图片时先提醒一次，再进入下一步（用户确认后才继续）
@@ -863,14 +791,27 @@ public partial class WelcomeWizard : Window
 
         if (_currentStep == 6)
         {
-            SavePluginAuthSettings();
+            ApplyFeatureScope();
             NavigateTo(7);
             return;
         }
 
         if (_currentStep == 7)
         {
-            Close();
+            SavePluginAuthSettings();
+            NavigateTo(8);
+            return;
+        }
+
+        if (_currentStep == 8)
+        {
+            if (!_completionNotified)
+            {
+                BuildCompletePage();
+                if (!_completionNotified) return;
+            }
+            var openAgent = _startupWelcome is { HasSeenAgent: false } && await AskToOpenAgentAsync();
+            if (IsVisible) FinishWelcome(openAgent);
             return;
         }
 
@@ -900,8 +841,14 @@ public partial class WelcomeWizard : Window
         }
         else if (_currentStep == 6)
         {
-            SavePluginAuthSettings();
+            _featureScope = WelcomeFeatureScope.Full;
+            ApplyFeatureScope();
             NavigateTo(7);
+        }
+        else if (_currentStep == 7)
+        {
+            SavePluginAuthSettings();
+            NavigateTo(8);
         }
     }
 
@@ -1286,6 +1233,57 @@ public partial class WelcomeWizard : Window
         }
     }
 
+    // ---- DeepSeek 官方联网 ----
+
+    /// <summary>
+    /// 只有 DeepSeek 官方接口才提供官方搜索与抓取，开关跟着地址出现或隐藏。
+    /// 两页共用一个设置，切到其他平台时不再显示，也不会在下一步悄悄带上。
+    /// </summary>
+    private void WireDeepSeekWebOption()
+    {
+        ManualDeepSeekWebSwitch.TemplateApplied += OnDeepSeekSwitchTemplateApplied;
+        RecommendedDeepSeekWebSwitch.TemplateApplied += OnDeepSeekSwitchTemplateApplied;
+        ManualEndpointBox.TextChanged += (_, _) => UpdateDeepSeekWebOption();
+        RecommendedEndpointBox.TextChanged += (_, _) => UpdateDeepSeekWebOption();
+        UpdateDeepSeekWebOption();
+    }
+
+    private static void OnDeepSeekSwitchTemplateApplied(object? sender, TemplateAppliedEventArgs e)
+    {
+        // Hidden configuration pages can apply the switch template after Loaded.
+        if (sender is ToggleSwitch toggle && e.NameScope.Find<Panel>("PART_MovingKnobs") is { } knobs)
+            knobs.Transitions = toggle.KnobTransitions;
+    }
+
+    private void UpdateDeepSeekWebOption()
+    {
+        var manual = IsDeepSeekEndpoint(ManualEndpointBox.Text);
+        var recommended = IsDeepSeekEndpoint(RecommendedEndpointBox.Text);
+        ManualDeepSeekWebPanel.IsVisible = manual;
+        RecommendedDeepSeekWebPanel.IsVisible = recommended;
+
+        _syncingDeepSeekWeb = true;
+        try
+        {
+            ManualDeepSeekWebSwitch.IsChecked = manual && _settings.EnableDeepSeekSearchFallback;
+            RecommendedDeepSeekWebSwitch.IsChecked = recommended && _settings.EnableDeepSeekSearchFallback;
+        }
+        finally { _syncingDeepSeekWeb = false; }
+    }
+
+    private void OnDeepSeekWebToggled(object? sender, RoutedEventArgs e)
+    {
+        if (_syncingDeepSeekWeb || sender is not ToggleSwitch toggle) return;
+        _settings.EnableDeepSeekSearchFallback = toggle.IsChecked == true;
+        UpdateDeepSeekWebOption();
+    }
+
+    /// <summary>与 DeepSeek 工具提供者一致：只认 api.deepseek.com 的 HTTPS 地址。</summary>
+    private static bool IsDeepSeekEndpoint(string? endpoint)
+        => Uri.TryCreate(endpoint?.Trim(), UriKind.Absolute, out var uri)
+           && uri.Scheme == Uri.UriSchemeHttps
+           && uri.Host.Equals("api.deepseek.com", StringComparison.OrdinalIgnoreCase);
+
     // ---- 图片识别能力 ----
 
     /// <summary>模型或地址变化时刷新两页的图片识别徽章。</summary>
@@ -1322,7 +1320,6 @@ public partial class WelcomeWizard : Window
 
     private async void OnManualVisionDetectClicked(object? sender, RoutedEventArgs e)
         => await DetectVisionAsync(manual: true);
-
     private async void OnRecommendedVisionDetectClicked(object? sender, RoutedEventArgs e)
         => await DetectVisionAsync(manual: false);
 
@@ -1425,6 +1422,78 @@ public partial class WelcomeWizard : Window
     {
         _settings.WizardCompleted = true;
         _settings.SetupMode = string.IsNullOrWhiteSpace(_chosenPath) ? "offline" : _chosenPath;
+    }
+
+    private bool SaveModelSetup()
+    {
+        var validation = ApiConnectionTester.ValidateFields(_settings.Endpoint, _settings.ApiKey, _settings.Model);
+        if (!validation.Success)
+        {
+            ShowToast(validation.Message, ToastKind.Error);
+            return false;
+        }
+        if (!Uri.TryCreate(_settings.Endpoint, UriKind.Absolute, out var endpoint) || endpoint.Scheme is not ("http" or "https")
+            || string.IsNullOrWhiteSpace(endpoint.Host))
+        {
+            ShowToast("请填写有效的 HTTP 或 HTTPS 接口地址", ToastKind.Error);
+            return false;
+        }
+        try
+        {
+            if (!IsDeepSeekEndpoint(_settings.Endpoint)) _settings.EnableDeepSeekSearchFallback = false;
+            _settings.SetupMode = _chosenPath;
+            _saveModelSetup?.Invoke(_settings);
+            Close();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Logger.Info($"保存 Agent 模型配置失败: {ex.GetType().Name}");
+            ShowToast("无法保存模型配置，请检查配置目录权限。", ToastKind.Error);
+            return false;
+        }
+    }
+
+    private void OnAgentIntroductionClicked(object? sender, RoutedEventArgs e)
+    {
+        if (!_agentIntroductionAvailable) return;
+        FinishWelcome(openAgent: true);
+    }
+
+    private async Task<bool> AskToOpenAgentAsync()
+    {
+        using var offer = new CancellationTokenSource();
+        _agentOffer = offer;
+        try
+        {
+            var dialog = new ContentDialog
+            {
+                Title = "要打开岛上助手欢迎向导吗？",
+                Content = AssistantUiDialogs.MessageContent("了解岛上助手的功能，并练习常用快捷键。稍后也可以在 Agent 设置中打开向导。"),
+                PrimaryButtonText = "打开 Agent 欢迎向导",
+                CloseButtonText = "稍后再说",
+                DefaultButton = ContentDialogButton.Close
+            };
+            return await AssistantUiDialogs.ShowAsync(this, dialog, offer.Token) == ContentDialogResult.Primary
+                && !offer.IsCancellationRequested;
+        }
+        catch (Exception ex)
+        {
+            Logger.Info($"无法显示 Agent 欢迎向导确认: {ex.GetType().Name}");
+            return false;
+        }
+        finally { _agentOffer = null; }
+    }
+
+    private void FinishWelcome(bool openAgent)
+    {
+        Close();
+        if (!openAgent) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            try { AgentWelcomeWizard.Open(); }
+            catch (Exception ex) { Logger.Error($"无法打开 Agent 指南: {ex.GetType().Name}"); }
+        });
     }
 
     // ---- 偏好设置：语气风格 ----
@@ -1556,6 +1625,7 @@ public partial class WelcomeWizard : Window
     private void UpdatePluginAuthSelection()
     {
         InitializeReminderSettings();
+        ApplyFeatureScope();
         if (_pluginListInitialized) return;
         _pluginListInitialized = true;
         DetectAvailablePlugins();
@@ -1576,11 +1646,61 @@ public partial class WelcomeWizard : Window
         WizardTemperatureCheckBox.IsChecked = _welcomeReminderSettings.EnableTemperatureReminder;
         WizardWeatherAlertCheckBox.IsChecked = _welcomeReminderSettings.EnableWeatherAlertReminder;
         WizardMusicCheckBox.IsChecked = _welcomeReminderSettings.EnableMusicReminder;
+        WizardMusicIslandCheckBox.IsChecked = _welcomeReminderSettings.EnableMusicIsland;
         WizardCustomReminderCheckBox.IsChecked = _welcomeReminderSettings.EnableCustomReminder;
         WizardHolidayCheckBox.IsChecked = _welcomeReminderSettings.EnableDailyBriefingHoliday;
         WizardNewsCheckBox.IsChecked = _welcomeReminderSettings.EnableDailyBriefingNews;
         EnablePluginIntegrationCheckBox.IsChecked = _welcomeReminderSettings.EnableExternalPluginIntegration ||
                                                      !_welcomeReminderSettings.PluginAuthorizationConfirmed;
+
+        // 记住用户原有配置：切回「全量功能」时恢复这些勾选，而不是一律打开。
+        _reminderDefaults = (WizardEnableThoughtfulReminderCheckBox.IsChecked == true,
+            WizardBeforeSchoolCheckBox.IsChecked == true, WizardBreakStartCheckBox.IsChecked == true,
+            WizardAfterSchoolCheckBox.IsChecked == true, WizardClassChangeCheckBox.IsChecked == true,
+            WizardMusicIslandCheckBox.IsChecked == true);
+    }
+
+    /// <summary>「仅 Agent」关闭全部自动提醒时机；「全量功能」恢复进入向导时的勾选。</summary>
+    private void ApplyFeatureScope()
+    {
+        SetSelectedState(FeatureAgentBtn, _featureScope == "agent");
+        SetSelectedState(FeatureFullBtn, _featureScope != "agent");
+        if (!_reminderSettingsInitialized)
+        {
+            FeatureScopeHint.Text = _featureScope == "agent"
+                ? "将关闭贴心提醒和所有提醒时机。"
+                : "保留贴心提醒，具体时机可在下一步调整。";
+            return;
+        }
+
+        var agentOnly = WelcomeFeatureScope.IsAgentOnly(_featureScope);
+        WizardEnableThoughtfulReminderCheckBox.IsEnabled = !agentOnly;
+        WizardBeforeSchoolCheckBox.IsEnabled = !agentOnly;
+        WizardBreakStartCheckBox.IsEnabled = !agentOnly;
+        WizardAfterSchoolCheckBox.IsEnabled = !agentOnly;
+        WizardClassChangeCheckBox.IsEnabled = !agentOnly;
+        WizardMusicIslandCheckBox.IsEnabled = !agentOnly;
+        WizardEnableThoughtfulReminderCheckBox.IsChecked = !agentOnly && _reminderDefaults.Master;
+        WizardBeforeSchoolCheckBox.IsChecked = !agentOnly && _reminderDefaults.BeforeSchool;
+        WizardBreakStartCheckBox.IsChecked = !agentOnly && _reminderDefaults.BeforeClass;
+        WizardAfterSchoolCheckBox.IsChecked = !agentOnly && _reminderDefaults.AfterSchool;
+        WizardClassChangeCheckBox.IsChecked = !agentOnly && _reminderDefaults.ClassChange;
+        WizardMusicIslandCheckBox.IsChecked = !agentOnly && _reminderDefaults.MusicIsland;
+        FeatureScopeHint.Text = agentOnly
+            ? "已关闭贴心提醒和全部提醒时机；下一步仍可手动重新开启。"
+            : "保留贴心提醒；具体时机可在下一步调整。";
+    }
+
+    private void OnFeatureAgentClicked(object? sender, RoutedEventArgs e)
+    {
+        _featureScope = WelcomeFeatureScope.AgentOnly;
+        ApplyFeatureScope();
+    }
+
+    private void OnFeatureFullClicked(object? sender, RoutedEventArgs e)
+    {
+        _featureScope = WelcomeFeatureScope.Full;
+        ApplyFeatureScope();
     }
 
     private void DetectAvailablePlugins()
@@ -1642,6 +1762,9 @@ public partial class WelcomeWizard : Window
         _welcomeReminderSettings.EnableTemperatureReminder = WizardTemperatureCheckBox.IsChecked == true;
         _welcomeReminderSettings.EnableWeatherAlertReminder = WizardWeatherAlertCheckBox.IsChecked == true;
         _welcomeReminderSettings.EnableMusicReminder = WizardMusicCheckBox.IsChecked == true;
+        _welcomeReminderSettings.EnableMusicIsland = WizardMusicIslandCheckBox.IsChecked == true;
+        // 「仅 Agent」是硬约束：即使有人在下一步重新勾选，也按功能范围关闭全部自动提醒。
+        WelcomeFeatureScope.Apply(_welcomeReminderSettings, _featureScope);
         _welcomeReminderSettings.EnableCustomReminder = WizardCustomReminderCheckBox.IsChecked == true;
         _welcomeReminderSettings.EnableDailyBriefingHoliday = WizardHolidayCheckBox.IsChecked == true;
         _welcomeReminderSettings.EnableDailyBriefingNews = WizardNewsCheckBox.IsChecked == true;
@@ -1689,6 +1812,8 @@ public partial class WelcomeWizard : Window
             AddCheckItem("接口地址", _settings.Endpoint);
         if (!string.IsNullOrWhiteSpace(_settings.Model))
             AddCheckItem("使用模型", _settings.Model);
+        if (IsDeepSeekEndpoint(_settings.Endpoint))
+            AddCheckItem("官方联网", _settings.EnableDeepSeekSearchFallback ? "已开启搜索与抓取" : "未开启");
         AddCheckItem("图片识别", string.IsNullOrWhiteSpace(_settings.ApiKey)
             ? "未配置"
             : VisionCapabilityService.DescribeSupportLabel(VisionCapabilityService.Evaluate(_settings)));
@@ -1745,15 +1870,15 @@ public partial class WelcomeWizard : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        _agentOffer?.Cancel();
         // 关窗时释放可能仍在等待的提醒弹窗，避免导航流程挂起
         _visionWarningCompletion?.TrySetResult(false);
         _visionWarningCompletion = null;
 
         StopWelcomeAnimation();
-        StopContentEntrance();
+        _contentEntrance.Stop();
         StopCompletionAnimation();
-        _transitionTimer?.Stop();
-        _transitionTimer = null;
+        _transition.Finish();
         foreach (var t in _buttonTimers.Values)
             t.Stop();
         _buttonTimers.Clear();

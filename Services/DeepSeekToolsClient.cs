@@ -29,7 +29,7 @@ internal sealed class DeepSeekToolsClient
         string path, object payload, WebSearchConfig config, CancellationToken ct)
     {
         if (!config.EnableDeepSeekFallback)
-            return Response.Fail("未启用 DeepSeek 官方联网兜底");
+            return Response.Fail("未启用 DeepSeek 官方联网");
         if (string.IsNullOrWhiteSpace(config.AiApiKey))
             return Response.Fail("未配置 DeepSeek API Key");
         if (!TryBuildApiUri(config.AiEndpoint, path, out var uri))

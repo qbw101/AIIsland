@@ -1,0 +1,176 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="ClassIsland.AISmartClass.Controls.IslandAssistant.AgentWelcomeAnimation"
+             IsHitTestVisible="False" Focusable="False">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="avares://ClassIsland.AISmartClass/Styles/AssistantIcons.axaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <StreamGeometry x:Key="WelcomeCalendar">F0 M4,5 H20 V21 H4 Z M5.5,10 H18.5 V19.5 H5.5 Z M5.5,6.5 H18.5 V8.5 H5.5 Z M7,3 H8.5 V5 H7 Z M15.5,3 H17 V5 H15.5 Z M8,12 H10 V14 H8 Z M11,12 H13 V14 H11 Z M14,12 H16 V14 H14 Z</StreamGeometry>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <UserControl.Styles>
+        <Style Selector="TextBlock.muted">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
+        </Style>
+        <Style Selector="TextBlock.accent">
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
+        </Style>
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{DynamicResource SolidBackgroundFillColorBaseBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="16"/>
+            <Setter Property="BoxShadow" Value="0 8 26 0 #22000000"/>
+        </Style>
+        <Style Selector="Border.inset">
+            <Setter Property="Background" Value="{DynamicResource ControlFillColorSecondaryBrush}"/>
+            <Setter Property="CornerRadius" Value="8"/>
+        </Style>
+        <Style Selector="PathIcon.accent">
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
+            <Setter Property="Width" Value="16"/>
+            <Setter Property="Height" Value="16"/>
+        </Style>
+        <Style Selector="Border.feature-word">
+            <Setter Property="Background" Value="{DynamicResource SolidBackgroundFillColorBaseBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="17"/>
+        </Style>
+        <Style Selector="Border.feature-word.primary-word">
+            <Setter Property="Background" Value="{DynamicResource ControlFillColorDefaultBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}"/>
+        </Style>
+        <Style Selector="Border.primary-word TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
+        </Style>
+    </UserControl.Styles>
+
+    <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
+        <Border Width="660" Height="332" CornerRadius="22" ClipToBounds="True"
+                Background="{DynamicResource LayerFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+            <Grid>
+                <Ellipse Width="590" Height="295" HorizontalAlignment="Left" VerticalAlignment="Top"
+                         Margin="-116,-190,0,0" Opacity=".10" Fill="{DynamicResource AccentFillColorDefaultBrush}"/>
+                <Ellipse Width="410" Height="238" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                         Margin="0,0,-140,-174" Opacity=".08" Fill="{DynamicResource AccentFillColorDefaultBrush}"/>
+
+                <Grid x:Name="DemoScenes" Margin="30,24,30,22" RowDefinitions="46,18,*,16,Auto">
+                    <Border Classes="card" CornerRadius="23" Width="246"
+                            HorizontalAlignment="Center" Padding="13,0">
+                        <Grid ColumnDefinitions="20,10,*,Auto">
+                            <PathIcon x:Name="IslandIcon" Data="{StaticResource FluentMicrophone}" Classes="accent"/>
+                            <TextBlock x:Name="IslandStatus" Grid.Column="2" Text="正在听你说话" VerticalAlignment="Center"
+                                       FontSize="13" FontWeight="SemiBold"/>
+                            <StackPanel x:Name="Waveform" Grid.Column="3" Orientation="Horizontal" Spacing="3"
+                                        VerticalAlignment="Center" Height="22">
+                                <Border Width="3" Height="7" CornerRadius="2" VerticalAlignment="Center" Background="{DynamicResource AccentFillColorDefaultBrush}"/>
+                                <Border Width="3" Height="12" CornerRadius="2" VerticalAlignment="Center" Background="{DynamicResource AccentFillColorDefaultBrush}"/>
+                                <Border Width="3" Height="18" CornerRadius="2" VerticalAlignment="Center" Background="{DynamicResource AccentFillColorDefaultBrush}"/>
+                                <Border Width="3" Height="10" CornerRadius="2" VerticalAlignment="Center" Background="{DynamicResource AccentFillColorDefaultBrush}"/>
+                                <Border Width="3" Height="6" CornerRadius="2" VerticalAlignment="Center" Background="{DynamicResource AccentFillColorDefaultBrush}"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <Grid Grid.Row="2" ColumnDefinitions="*,16,224">
+                        <Border x:Name="AssistantCard" Classes="card" Padding="16,14">
+                            <Grid RowDefinitions="Auto,12,*">
+                                <StackPanel Orientation="Horizontal" Spacing="9">
+                                    <Image Source="avares://ClassIsland.AISmartClass/icon.png" Width="22" Height="22"/>
+                                    <TextBlock Text="岛上助手" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <Panel Grid.Row="2">
+                                    <StackPanel x:Name="VoiceScene" Spacing="11" VerticalAlignment="Center">
+                                        <TextBlock Text="松开后识别，检查文字再发送" Classes="muted" FontSize="12"/>
+                                        <Border Classes="inset" Padding="11,10">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBlock x:Name="Transcript" Text="今天有哪些课？" FontSize="15" FontWeight="Medium"/>
+                                                <PathIcon x:Name="VoiceSend" Grid.Column="1" Classes="accent" Data="{StaticResource FluentSend}"/>
+                                            </Grid>
+                                        </Border>
+                                    </StackPanel>
+
+                                    <StackPanel x:Name="ScheduleScene" Spacing="10" VerticalAlignment="Center">
+                                        <Border Classes="inset" Padding="11,8" HorizontalAlignment="Right">
+                                            <TextBlock Text="今天有哪些课？" FontSize="14"/>
+                                        </Border>
+                                        <TextBlock x:Name="ScheduleStatus" Text="正在查询 ClassIsland 课表…" Classes="accent" FontSize="13"/>
+                                    </StackPanel>
+
+                                    <Grid x:Name="ScreenshotScene" VerticalAlignment="Center" ColumnDefinitions="104,12,*">
+                                        <Border x:Name="ScreenshotTile" CornerRadius="8" BorderThickness="1.5"
+                                                BorderBrush="{DynamicResource AccentFillColorDefaultBrush}"
+                                                Background="{DynamicResource ControlFillColorSecondaryBrush}" Padding="9">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Text="作业清单" FontSize="11" FontWeight="SemiBold"/>
+                                                <Border Height="3" CornerRadius="1.5" Background="{DynamicResource AccentFillColorDefaultBrush}" Opacity=".35"/>
+                                                <Border Height="3" Width="50" HorizontalAlignment="Left" CornerRadius="1.5"
+                                                        Background="{DynamicResource AccentFillColorDefaultBrush}" Opacity=".20"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <StackPanel x:Name="RecognizedText" Grid.Column="2" VerticalAlignment="Center" Spacing="4">
+                                            <TextBlock Text="从截图中读出" Classes="accent" FontSize="12"/>
+                                            <TextBlock Text="数学练习第 12 页" FontSize="13"/>
+                                            <TextBlock Text="英语准备课文朗读" FontSize="13"/>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <StackPanel x:Name="SearchScene" VerticalAlignment="Center" Spacing="9">
+                                        <TextBlock Text="找到 ClassIsland 的使用文档。" FontSize="14"/>
+                                        <Border x:Name="SourceCard" Classes="inset" Padding="10,8" HorizontalAlignment="Left">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <PathIcon Data="{StaticResource FluentGlobe}" Classes="accent"/>
+                                                <TextBlock Text="ClassIsland 官方文档" Classes="accent" FontSize="12"/>
+                                                <TextBlock Text="docs.classisland.tech" Classes="muted" FontSize="11" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </Panel>
+                            </Grid>
+                        </Border>
+
+                        <Border x:Name="TodayCard" Grid.Column="2" Classes="card" Padding="15,14">
+                            <StackPanel Spacing="9">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="今日课表" FontSize="14" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="ScheduleDate" Grid.Column="1" Classes="muted" FontSize="11" VerticalAlignment="Center"/>
+                                </Grid>
+                                <Border x:Name="FirstCourse" Classes="inset" Padding="9,8" IsVisible="False">
+                                    <Grid ColumnDefinitions="*,9,Auto">
+                                        <TextBlock x:Name="FirstSubject" FontSize="13" FontWeight="Medium" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock x:Name="FirstTime" Grid.Column="2" Classes="muted" FontSize="11" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Border>
+                                <Border x:Name="SecondCourse" Classes="inset" Padding="9,8" IsVisible="False">
+                                    <Grid ColumnDefinitions="*,9,Auto">
+                                        <TextBlock x:Name="SecondSubject" FontSize="13" FontWeight="Medium" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock x:Name="SecondTime" Grid.Column="2" Classes="muted" FontSize="11" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Border>
+                                <TextBlock x:Name="ScheduleMessage" Text="课表暂未就绪" Classes="muted" FontSize="12" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                    <TextBlock Grid.Row="4" Text="功能演示" FontSize="12" Classes="muted" HorizontalAlignment="Center"/>
+                </Grid>
+
+                <Canvas x:Name="FinishScene" Width="658" Height="330" IsVisible="False">
+                    <Ellipse Canvas.Left="248" Canvas.Top="66" Width="162" Height="162" Opacity=".10"
+                             Fill="{DynamicResource AccentFillColorDefaultBrush}"/>
+                    <Canvas x:Name="FeatureCloud" Width="658" Height="330"/>
+                    <Border x:Name="ClosingLogo" Canvas.Left="280" Canvas.Top="98" Width="98" Height="98"
+                            Classes="card" CornerRadius="26" ZIndex="1">
+                        <Image Source="avares://ClassIsland.AISmartClass/icon.png" Width="68" Height="68"
+                               RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                    </Border>
+                    <TextBlock x:Name="ClosingTitle" Canvas.Top="217" Width="658" ZIndex="1"
+                               Text="AIIsland岛上助手" TextAlignment="Center" FontSize="30" FontWeight="SemiBold"/>
+                </Canvas>
+            </Grid>
+        </Border>
+    </Viewbox>
+</UserControl>

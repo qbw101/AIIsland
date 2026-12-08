@@ -114,6 +114,8 @@ public partial class HomeworkEstimate : ComponentBase<HomeworkEstimateSettings>
             await ai.EstimateHomeworkLoadStream(subjects, snapshot =>
             {
                 if (generation != Interlocked.Read(ref _loadGeneration)) return;
+                // 深度思考阶段正文为空，空快照不能把「生成中...」冲掉
+                if (string.IsNullOrWhiteSpace(snapshot)) return;
                 Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                 {
                     if (generation == Interlocked.Read(ref _loadGeneration))

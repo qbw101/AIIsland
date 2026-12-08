@@ -10,7 +10,6 @@
     MinWidth="500" MinHeight="450"
     CanResize="False"
     WindowStartupLocation="CenterOwner"
-    SystemDecorations="Full"
     Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
     FontFamily="Microsoft YaHei,Segoe UI,sans-serif">
 

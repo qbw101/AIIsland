@@ -470,6 +470,16 @@
     "IsDirect": false
   },
   {
+    "Name": "Markdig",
+    "Version": "0.43.0",
+    "License": "BSD-2-Clause",
+    "SourceUrl": "https://github.com/xoofx/markdig",
+    "LicenseUrl": "https://licenses.nuget.org/BSD-2-Clause",
+    "NugetUrl": "https://www.nuget.org/packages/Markdig/0.43.0",
+    "NoticeText": "Markdig 0.43.0\nAlexandre Mutel\n\n包内未附许可文本。请通过「许可原文」或项目地址查看上游声明。",
+    "IsDirect": true
+  },
+  {
     "Name": "MicroCom.Runtime",
     "Version": "0.11.0",
     "License": "MIT",
@@ -780,6 +790,16 @@
     "IsDirect": false
   },
   {
+    "Name": "Microsoft.Web.WebView2",
+    "Version": "1.0.3650.58",
+    "License": "详见包内许可",
+    "SourceUrl": "https://aka.ms/webview",
+    "LicenseUrl": "",
+    "NugetUrl": "https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3650.58",
+    "NoticeText": "Microsoft.Web.WebView2 1.0.3650.58\n© Microsoft Corporation. All rights reserved.\n\n--- LICENSE.txt ---\nCopyright (C) Microsoft Corporation. All rights reserved.\n\nRedistribution and use in source and binary forms, with or without\nmodification, are permitted provided that the following conditions are\nmet:\n\n   * Redistributions of source code must retain the above copyright\nnotice, this list of conditions and the following disclaimer.\n   * Redistributions in binary form must reproduce the above\ncopyright notice, this list of conditions and the following disclaimer\nin the documentation and/or other materials provided with the\ndistribution.\n   * The name of Microsoft Corporation, or the names of its contributors \nmay not be used to endorse or promote products derived from this\nsoftware without specific prior written permission.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS\n\"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT\nLIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR\nA PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT\nOWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,\nSPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT\nLIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,\nDATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY\nTHEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT\n(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE\nOF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n\n--- NOTICE.txt ---\nNOTICES AND INFORMATION\nDo Not Translate or Localize\n\nThis software incorporates material from third parties. Microsoft makes certain\nopen source code available at https://3rdpartysource.microsoft.com, or you may\nsend a check or money order for US $5.00, including the product name, the open\nsource component name, and version number, to:\n\nSource Code Compliance Team\nMicrosoft Corporation\nOne Microsoft Way\nRedmond, WA 98052\nUSA\n\nNotwithstanding any other terms, you may reverse engineer this software to the\nextent required to debug changes to any libraries licensed under the GNU Lesser\nGeneral Public License.\n\n----------------------------------------------------------------\n\nAntlr3.Runtime 3.5.2-rc1 - BSD 3-Clause\n\n[The \"BSD license\"]\nCopyright (c) 2011 The ANTLR Project\nAll rights reserved.\n\nRedistribution and use in source and binary forms, with or without\nmodification, are permitted provided that the following conditions\nare met:\n\n 1. Redistributions of source code must retain the above copyright\n    notice, this list of conditions and the following disclaimer.\n 2. Redistributions in binary form must reproduce the above copyright\n    notice, this list of conditions and the following disclaimer in the\n    documentation and/or other materials provided with the distribution.\n 3. Neither the name of the copyright holder nor the names of its\n    contributors may be used to endorse or promote products derived from\n    this software without specific prior written permission.\n\nTHIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR\nIMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES\nOF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.\nIN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT,\nINCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT\nNOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,\nDATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY\nTHEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT\n(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF\nTHIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n\n---------------------------------------------------------\n\n---------------------------------------------------------\n\nStringTemplate4 4.0.9-rc1 - BSD 3-Clause\n\n[The \"BSD license\"]\nCopyright (c) 2011 The ANTLR Project\nAll rights reserved.\n\nRedistribution and use in source and binary forms, with or without\nmodification, are permitted provided that the following conditions\nare met:\n\n 1. Redistributions of source code must retain the above copyright\n    notice, this list of conditions and the following disclaimer.\n 2. Redistributions in binary form must reproduce the above copyright\n    notice, this list of conditions and the following disclaimer in the\n    documentation and/or other materials provided with the distribution.\n 3. Neither the name of the copyright holder nor the names of its\n    contributors may be used to endorse or promote products derived from\n    this software without specific prior written permission.\n\nTHIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR\nIMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES\nOF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.\nIN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT,\nINCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT\nNOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,\nDATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY\nTHEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT\n(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF\nTHIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n\n---------------------------------------------------------",
+    "IsDirect": true
+  },
+  {
     "Name": "Mono.Cecil",
     "Version": "0.11.6",
     "License": "MIT",
@@ -858,6 +878,16 @@
     "NugetUrl": "https://www.nuget.org/packages/Octokit/9.1.0",
     "NoticeText": "Octokit 9.1.0\nCopyright GitHub 2017\n\n包内未附许可文本。请通过「许可原文」或项目地址查看上游声明。",
     "IsDirect": false
+  },
+  {
+    "Name": "PdfPig",
+    "Version": "0.1.16",
+    "License": "Apache-2.0",
+    "SourceUrl": "https://github.com/UglyToad/PdfPig",
+    "LicenseUrl": "https://licenses.nuget.org/Apache-2.0",
+    "NugetUrl": "https://www.nuget.org/packages/PdfPig/0.1.16",
+    "NoticeText": "PdfPig 0.1.16\n\n包内未附许可文本。请通过「许可原文」或项目地址查看上游声明。",
+    "IsDirect": true
   },
   {
     "Name": "ReactiveUI",

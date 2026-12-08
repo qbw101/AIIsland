@@ -31,6 +31,12 @@ internal sealed class HelloPayload
     public bool FirstRun { get; set; }
     public string? AiEndpointHost { get; set; }
     public string? Client { get; set; }
+
+    /// <summary>
+    /// 主界面布局中是否存在「AIIsland 岛上助手」组件。
+    /// null 表示宿主组件服务尚未就绪或读取失败，服务端应按“未知”处理，不并入未启用。
+    /// </summary>
+    public bool? IslandAssistantEnabled { get; set; }
 }
 
 internal sealed class HeartbeatPayload
@@ -38,6 +44,9 @@ internal sealed class HeartbeatPayload
     public int UptimeSeconds { get; set; }
     public string? State { get; set; }
     public int Pending { get; set; }
+
+    /// <summary>同 HelloPayload.IslandAssistantEnabled；布局变化后随下一次心跳刷新。</summary>
+    public bool? IslandAssistantEnabled { get; set; }
 }
 
 internal sealed class EventPayload

@@ -1,0 +1,56 @@
+<UserControl x:Class="ClassIsland.AISmartClass.Controls.IslandAssistant.AssistantContextIndicator"
+    xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Styles>
+        <StyleInclude Source="avares://ClassIsland.AISmartClass/Styles/AssistantUiStyles.axaml"/>
+        <Style Selector="ProgressBar.context-meter">
+            <Setter Property="Height" Value="5"/>
+            <Setter Property="CornerRadius" Value="3"/>
+        </Style>
+        <Style Selector="TextBlock.caption">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
+        </Style>
+        <!-- 去掉 Flyout 自带的外层卡片，只保留内容 Border 的一圈边线。 -->
+        <Style Selector="FlyoutPresenter.context-flyout">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="CornerRadius" Value="0"/>
+        </Style>
+        <Style Selector="ProgressBar.context-meter.context-warning">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource ControlFillColorSecondaryBrush}"/>
+        </Style>
+    </UserControl.Styles>
+    <Button x:Name="ContextButton" Classes="quiet" ToolTip.Tip="查看当前上下文的占用"
+            AutomationProperties.Name="查看上下文占用">
+        <StackPanel Classes="icon-label" Orientation="Horizontal" Spacing="5">
+            <TextBlock Text="&#xF0D65;" Classes="assistant-font-icon"/>
+            <TextBlock Text="{Binding Label}" VerticalAlignment="Center" FontSize="12"/>
+        </StackPanel>
+        <Button.Flyout>
+            <Flyout Placement="Top" FlyoutPresenterClasses="context-flyout">
+                <Border Width="318" Padding="16,14" CornerRadius="8"
+                        Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                        BorderBrush="{DynamicResource ControlStrokeColorSecondaryBrush}" BorderThickness="1">
+                    <StackPanel Spacing="10">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="上下文占用" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Text="{Binding PercentText}" FontSize="13" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
+                        </Grid>
+                        <ProgressBar Classes="context-meter" Classes.context-warning="{Binding IsWarning}"
+                                     Minimum="0" Maximum="100" Value="{Binding Percent}"/>
+                        <TextBlock Text="{Binding UsageText}" Classes="caption" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding BreakdownText}" Classes="caption" TextWrapping="Wrap"/>
+                        <Border Background="{DynamicResource ControlFillColorDefaultBrush}" CornerRadius="6" Padding="10,8">
+                            <TextBlock Text="{Binding StatusText}" Classes="caption" TextWrapping="Wrap"/>
+                        </Border>
+                        <TextBlock Text="token 数为估算值；工具定义与回复预留也计入窗口。" Classes="caption"
+                                   FontSize="11" TextWrapping="Wrap" Opacity="0.8"/>
+                    </StackPanel>
+                </Border>
+            </Flyout>
+        </Button.Flyout>
+    </Button>
+</UserControl>

@@ -100,6 +100,17 @@ public partial class PersonaWizardDialog : Window
             SetError("AI 服务未初始化，请先在设置页保存 API 配置后再试。");
             return;
         }
+        if (string.IsNullOrWhiteSpace(aiService.ApiKey))
+        {
+            SetError("请先在 AIIsland 设置中配置 API Key，再生成角色设定。");
+            return;
+        }
+        if (!Uri.TryCreate(aiService.Endpoint, UriKind.Absolute, out var endpoint) ||
+            endpoint.Scheme is not ("http" or "https") || string.IsNullOrWhiteSpace(endpoint.Host))
+        {
+            SetError("请先在 AIIsland 设置中填写有效的 HTTP 或 HTTPS 接口地址。");
+            return;
+        }
 
         SetError(null);
         SetBusy(true);
@@ -139,7 +150,14 @@ public partial class PersonaWizardDialog : Window
         }
         catch (Exception ex)
         {
-            Logger.Error($"AI 生成角色设定失败: {ex.Message}");
+            if (AIRequestFailureClassifier.IsExternalFailure(ex))
+            {
+                Logger.Warn($"AI 生成角色设定未执行: {ex.Message}");
+            }
+            else
+            {
+                Logger.Error(ex, "AI 生成角色设定失败");
+            }
             SetBusy(false);
             SetStatus(null);
             SetError($"生成失败: {ex.Message}");
