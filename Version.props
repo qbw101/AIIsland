@@ -1,7 +1,7 @@
 <Project>
     <PropertyGroup>
         <AIIslandVersionCore>2.0.0</AIIslandVersionCore>
-        <AIIslandVersionStage>beta</AIIslandVersionStage>
+        <AIIslandVersionStage>rc</AIIslandVersionStage>
         <AIIslandVersionSequence>1</AIIslandVersionSequence>
 
         <_AIIslandProductVersion>$(AIIslandVersionCore)</_AIIslandProductVersion>
