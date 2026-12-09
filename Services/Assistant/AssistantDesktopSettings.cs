@@ -4,7 +4,7 @@ namespace ClassIsland.AISmartClass.Services.Assistant;
 
 internal sealed record AssistantDesktopSettings
 {
-    public bool Enabled { get; init; } = true;
+    public bool Enabled { get; init; }
     public int? X { get; init; }
     public int? Y { get; init; }
 

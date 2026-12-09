@@ -71,6 +71,8 @@ public partial class AISettingsPage : SettingsPageBase
     private OpenSourceLicensesWindow? _openSourceWindow;
 
     // 功能开关
+    private ToggleSwitch? _clearApiKeyOnRefreshSwitch;
+    private ToggleSwitch? _showWelcomeAfterOnboardingSwitch;
     private ToggleSwitch? _enableCacheCb;
     private ToggleSwitch? _examSeriousToneCb;
 
@@ -419,6 +421,14 @@ public partial class AISettingsPage : SettingsPageBase
         _pluginAuthList = this.FindControl<ItemsControl>("PluginAuthList");
         _noPluginsText = this.FindControl<TextBlock>("NoPluginsText");
         RefreshPluginAuthList();
+
+        _clearApiKeyOnRefreshSwitch = this.FindControl<ToggleSwitch>("ClearApiKeyOnRefreshSwitch");
+        if (_clearApiKeyOnRefreshSwitch != null)
+            _clearApiKeyOnRefreshSwitch.IsCheckedChanged += (_, _) => AutoSaveSettings();
+
+        _showWelcomeAfterOnboardingSwitch = this.FindControl<ToggleSwitch>("ShowWelcomeAfterOnboardingSwitch");
+        if (_showWelcomeAfterOnboardingSwitch != null)
+            _showWelcomeAfterOnboardingSwitch.IsCheckedChanged += (_, _) => AutoSaveSettings();
 
         // ---- 诊断与遥测 ----
         _telemetryEnabledSwitch = this.FindControl<ToggleSwitch>("TelemetryEnabledSwitch");
@@ -971,6 +981,9 @@ public partial class AISettingsPage : SettingsPageBase
     {
         if (_endpointBox != null) _endpointBox.Text = _settings.Endpoint;
         if (_apiKeyBox != null) _apiKeyBox.Text = _settings.ApiKey;
+        if (_clearApiKeyOnRefreshSwitch != null) _clearApiKeyOnRefreshSwitch.IsChecked = _settings.ClearApiKeyOnClassIslandRefresh;
+        if (_showWelcomeAfterOnboardingSwitch != null)
+            _showWelcomeAfterOnboardingSwitch.IsChecked = _settings.ShowWelcomeAfterClassIslandOnboarding;
         if (_modelBox != null) _modelBox.Text = _settings.Model;
         if (_toneStyleComboBox != null) _toneStyleComboBox.SelectedIndex = _settings.ToneStyle;
         if (_maxTokensBox != null) _maxTokensBox.Value = _settings.MaxTokens;
@@ -1072,6 +1085,9 @@ public partial class AISettingsPage : SettingsPageBase
         {
             _settings.Endpoint = _endpointBox?.Text ?? "";
             _settings.ApiKey = _apiKeyBox?.Text ?? "";
+            _settings.ClearApiKeyOnClassIslandRefresh = _clearApiKeyOnRefreshSwitch?.IsChecked == true;
+            if (_showWelcomeAfterOnboardingSwitch != null)
+                _settings.ShowWelcomeAfterClassIslandOnboarding = _showWelcomeAfterOnboardingSwitch.IsChecked == true;
             _settings.Model = _modelBox?.Text ?? "";
 
             // 考试模式下语气下拉框被锁定为"严肃"，此时不覆写用户偏好

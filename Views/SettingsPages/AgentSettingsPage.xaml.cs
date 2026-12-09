@@ -86,6 +86,7 @@ public partial class AgentSettingsPage : SettingsPageBase
             Plugin.Assistant.Changed += OnAssistantChanged;
             AssistantHotkeyService.Status.PropertyChanged += OnShortcutStatusChanged;
             AssistantAiIslandSettingsTool.AssistantPreferencesChanged += OnExternalPreferencesChanged;
+            AssistantDesktopButton.EnabledChanged += UpdateDesktopButton;
             _subscribed = true;
         }
         ApplyBusyState(Plugin.Assistant.State.CanStart);
@@ -104,6 +105,7 @@ public partial class AgentSettingsPage : SettingsPageBase
             Plugin.Assistant.Changed -= OnAssistantChanged;
             AssistantHotkeyService.Status.PropertyChanged -= OnShortcutStatusChanged;
             AssistantAiIslandSettingsTool.AssistantPreferencesChanged -= OnExternalPreferencesChanged;
+            AssistantDesktopButton.EnabledChanged -= UpdateDesktopButton;
             _subscribed = false;
         }
     }
@@ -129,37 +131,31 @@ public partial class AgentSettingsPage : SettingsPageBase
         ? "SenseVoice Small INT8（中文优先）"
         : "Whisper small Q8（多语言）";
 
-    private void LoadDesktopButton()
+    private void LoadDesktopButton() => UpdateDesktopButton(AssistantDesktopSettings.Load().Enabled);
+
+    private void UpdateDesktopButton(bool enabled)
     {
         _loadingDesktopButton = true;
-        try { this.FindControl<ToggleSwitch>("DesktopButtonSwitch")!.IsChecked = AssistantDesktopSettings.Load().Enabled; }
+        try { this.FindControl<ToggleSwitch>("DesktopButtonSwitch")!.IsChecked = enabled; }
         finally { _loadingDesktopButton = false; }
     }
 
     private void OnDesktopButtonChanged(object? sender, RoutedEventArgs e)
     {
         if (_loadingDesktopButton || !OperatingSystem.IsWindows() || sender is not ToggleSwitch toggle) return;
-        var previous = AssistantDesktopSettings.Load();
-        var enabled = toggle.IsChecked == true;
-        try
+        try { AssistantDesktopButton.SetEnabled(toggle.IsChecked == true); }
+        catch (Exception ex)
         {
-            (previous with { Enabled = enabled }).Save();
-        }
-        catch
-        {
+            Logger.Info($"无法更新悬浮按钮设置: {ex.GetType().Name}");
             LoadDesktopButton();
-            ShowToast("无法保存悬浮按钮设置，请检查配置目录权限。", ToastKind.Error);
-            return;
+            ShowToast("无法更新悬浮按钮设置，请重试。", ToastKind.Error);
         }
-        try { AssistantDesktopButton.ApplyEnabled(enabled); }
-        catch { ShowToast("无法更新悬浮按钮，请重试或重新启动 ClassIsland。", ToastKind.Error); }
     }
 
     private void OnExternalPreferencesChanged()
     {
         LoadCleanup();
         LoadContext();
-        LoadDesktopButton();
     }
 
     private void OnAssistantChanged(AssistantState state) => Dispatcher.UIThread.Post(() =>

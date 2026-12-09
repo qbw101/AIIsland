@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -14,6 +15,7 @@ public sealed record AssistantRunTransport(AssistantModelCaller Model, Assistant
 /// <summary>One isolated Harness worker per run; only committed framework state is restored.</summary>
 public sealed class AgentHostBackend : IAssistantAgentBackend
 {
+    private const string MissingRuntime = "找不到 AgentHost 需要的独立 .NET 运行时。请安装适合系统架构的 .NET 8 Runtime，并重启 ClassIsland。";
     private readonly Func<Guid, AssistantRunTransport> _createTransport;
     private readonly string? _hostPath;
     private readonly TimeSpan? _timeout;
@@ -39,15 +41,10 @@ public sealed class AgentHostBackend : IAssistantAgentBackend
     internal static async Task<string?> CheckStartupAsync(CancellationToken ct)
     {
         var runId = Guid.NewGuid();
-        if (!File.Exists(DefaultHostPath))
-        {
-            AssistantDiagnostics.Error(runId, "startup", "host_missing");
-            return "后端文件缺失，请重新安装完整的 AIIsland 插件。";
-        }
         const string reply = "AIIsland AgentHost ready";
         var backend = new AgentHostBackend(static () => new(
             static (_, _, _) => Task.FromResult(new AssistantModelResponse(reply, [])),
-            static (_, _) => throw new InvalidOperationException("本地启动检测不使用工具。")), timeout: TimeSpan.FromSeconds(8));
+            static (_, _) => throw new InvalidOperationException("本地启动检测不使用工具。")), timeout: TimeSpan.FromSeconds(20));
         try
         {
             var result = await backend.RunAsync(new(Guid.NewGuid(), runId, "Startup check", null, "", []), _ => { }, ct);
@@ -58,9 +55,11 @@ public sealed class AgentHostBackend : IAssistantAgentBackend
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
-            AssistantDiagnostics.Error(runId, "startup", AssistantDiagnostics.FailureReason(ex, "startup", "startup_failed").Code, ex);
-            Logger.Info($"AgentHost 启动检测失败: {ex.GetType().Name}");
-            return "后端启动失败，请检查 .NET 8 运行时和插件文件。";
+            var (_, code) = AssistantDiagnostics.FailureReason(ex, "startup", "startup_failed");
+            AssistantDiagnostics.Error(runId, "startup", code, ex);
+            Logger.Info($"AgentHost 启动检测失败: {code} ({ex.GetType().Name})");
+            return code is "host_missing" or "dotnet_not_found" or "dotnet_framework_missing" or "dotnet_runtime_load" or "host_start" or "host_startup_exit"
+                ? ex.Message : "后端未通过启动检测，请重新测试或查看 AIIsland 日志。";
         }
     }
 
@@ -69,8 +68,17 @@ public sealed class AgentHostBackend : IAssistantAgentBackend
         // Project before the JSONL envelope is serialized: a single large attachment
         // must not consume the whole model window or the worker's protocol budget.
         ct.ThrowIfCancellationRequested();
-        var path = _hostPath ?? DefaultHostPath;
-        if (!File.Exists(path)) throw AssistantDiagnostics.Failure("startup", "host_missing", "缺少 AgentHost，请重新安装包含助手后端的完整插件包。");
+        var path = Path.GetFullPath(_hostPath ?? DefaultHostPath);
+        var bundledHost = _hostPath == null ? AgentHostRuntime.LocateBundled(Path.GetDirectoryName(path)!) : null;
+        var executable = bundledHost;
+        if (executable == null)
+        {
+            if (!File.Exists(path) || !File.Exists(Path.ChangeExtension(path, ".runtimeconfig.json"))
+                || !File.Exists(Path.ChangeExtension(path, ".deps.json")))
+                throw AssistantDiagnostics.Failure("startup", "host_missing", "缺少 AgentHost 后端文件，请重新安装完整的 AIIsland 插件包。");
+            executable = AgentHostRuntime.Locate()
+                ?? throw AssistantDiagnostics.Failure("startup", "dotnet_not_found", MissingRuntime);
+        }
         AssistantRunTransport transport;
         try { transport = _createTransport(request.SessionId); }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -96,28 +104,40 @@ public sealed class AgentHostBackend : IAssistantAgentBackend
         using var deadline = _timeout.HasValue ? CancellationTokenSource.CreateLinkedTokenSource(ct) : null;
         if (_timeout is { } timeout) deadline!.CancelAfter(timeout);
         var token = deadline?.Token ?? ct;
-        var start = new ProcessStartInfo("dotnet")
+        var start = new ProcessStartInfo(executable)
         {
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = Encoding.UTF8,
-            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(Path.GetFullPath(path))!
+            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(bundledHost ?? path)!
         };
-        start.ArgumentList.Add(Path.GetFullPath(path));
+        if (bundledHost == null) start.ArgumentList.Add(path);
         using var process = new Process { StartInfo = start };
         try { if (!process.Start()) throw new InvalidOperationException(); }
-        catch (Exception ex) { throw AssistantDiagnostics.Failure("startup", "host_start", "无法启动 AgentHost，请确认 .NET 8 运行时可用。", ex); }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 5)
+        { throw AssistantDiagnostics.Failure("startup", "host_start", "Windows 拒绝启动 AgentHost，请检查插件目录的运行权限。", ex); }
+        catch (Exception ex)
+        { throw AssistantDiagnostics.Failure("startup", "host_start", "无法启动 AgentHost，请重新安装完整的 AIIsland 插件包，并检查系统的程序运行限制。", ex); }
         // Drain without retaining raw diagnostics, prompts or tool contents.
         var drain = DrainAsync(process.StandardError);
         using var terminate = token.Register(() => Kill(process));
         try
         {
-            await SendAsync(process, AgentWireMessage.Create("run", request.SessionId, request.RunId, request), token);
+            try { await SendAsync(process, AgentWireMessage.Create("run", request.SessionId, request.RunId, request), token); }
+            catch (IOException) when (!token.IsCancellationRequested && process.HasExited)
+            { throw StartupExitFailure(process.ExitCode, bundledHost != null); }
             var hello = false;
             var callIds = new HashSet<Guid>();
             while (true)
             {
                 var line = await process.StandardOutput.ReadLineAsync(token);
-                if (line == null) throw AssistantDiagnostics.Failure("host", "host_exit", "AgentHost 意外退出，请确认 .NET 8 运行时和后端依赖完整；本次结果未写入会话。");
+                if (line == null)
+                {
+                    if (hello) throw AssistantDiagnostics.Failure("host", "host_exit", "AgentHost 意外退出，本次结果未写入会话。");
+                    // Reading EOF may complete a moment before Windows signals that the process exited.
+                    try { await process.WaitForExitAsync(token).WaitAsync(TimeSpan.FromMilliseconds(500), token); }
+                    catch (TimeoutException) { }
+                    throw StartupExitFailure(process.HasExited ? process.ExitCode : null, bundledHost != null);
+                }
                 if (line.Length > AgentWireMessage.MaxLineLength) throw new InvalidDataException();
                 var packet = JsonSerializer.Deserialize<AgentWireMessage>(line, AgentWireMessage.Json) ?? throw new InvalidDataException();
                 if (packet.SessionId != request.SessionId || packet.RunId != request.RunId) throw new InvalidDataException();
@@ -241,6 +261,16 @@ public sealed class AgentHostBackend : IAssistantAgentBackend
             await drain.ConfigureAwait(false);
         }
     }
+
+    internal static Exception StartupExitFailure(int? exitCode, bool bundled = false) => exitCode switch
+    {
+        // .NET native host codes are truncated to a byte on Unix.
+        unchecked((int)0x80008096) or 150 when !bundled => AssistantDiagnostics.Failure("startup", "dotnet_framework_missing", MissingRuntime, hostExitCode: exitCode),
+        unchecked((int)0x80008082) or unchecked((int)0x80008083) or 130 or 131 when !bundled => AssistantDiagnostics.Failure("startup", "dotnet_runtime_load",
+            "已找到 dotnet，但运行时组件无法加载。请修复 .NET 运行时安装，或重新安装完整的 AIIsland 插件。", hostExitCode: exitCode),
+        _ => AssistantDiagnostics.Failure("startup", "host_startup_exit", "AgentHost 在建立连接前退出，请查看 AIIsland 日志或重新安装插件。", hostExitCode: exitCode)
+    };
+
     private static void Kill(Process process) { try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } }
     private static async Task DrainAsync(StreamReader reader) { var buffer = new char[2048]; while (await reader.ReadAsync(buffer) > 0) { } }
 

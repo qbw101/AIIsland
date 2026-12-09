@@ -227,6 +227,17 @@
                     <StackPanel x:Name="ChecksPage" IsVisible="False" Spacing="10">
                         <TextBlock Text="使用前检查" Classes="wizard-title"/>
                         <TextBlock x:Name="CheckSummary" Classes="wizard-detail"/>
+                        <Border x:Name="DesktopButtonSetting" Classes="wizard-card" IsVisible="False">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="桌面悬浮按钮" Classes="wizard-label"/>
+                                    <TextBlock Text="在桌面显示麦克风按钮，单击开始或结束录音。" Classes="wizard-detail"/>
+                                </StackPanel>
+                                <ToggleSwitch x:Name="DesktopButtonSwitch" Grid.Column="1" VerticalAlignment="Center"
+                                              AutomationProperties.Name="桌面悬浮按钮" OffContent="关闭" OnContent="开启"
+                                              IsCheckedChanged="OnDesktopButtonChanged"/>
+                            </Grid>
+                        </Border>
                         <Grid Tag="entrance-group" ColumnDefinitions="*,*" ColumnSpacing="16" Margin="0,4,0,0">
                             <StackPanel Spacing="8">
                                 <StackPanel x:Name="PendingHeadingRow" Orientation="Horizontal" Spacing="7">

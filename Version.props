@@ -2,7 +2,7 @@
     <PropertyGroup>
         <AIIslandVersionCore>2.0.0</AIIslandVersionCore>
         <AIIslandVersionStage>rc</AIIslandVersionStage>
-        <AIIslandVersionSequence>1</AIIslandVersionSequence>
+        <AIIslandVersionSequence>2</AIIslandVersionSequence>
 
         <_AIIslandProductVersion>$(AIIslandVersionCore)</_AIIslandProductVersion>
         <_AIIslandProductVersion Condition="'$(AIIslandVersionStage)' != 'stable'">$(AIIslandVersionCore)-$(AIIslandVersionStage).$(AIIslandVersionSequence)</_AIIslandProductVersion>

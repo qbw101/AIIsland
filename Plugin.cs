@@ -23,6 +23,7 @@ using ClassIsland.AISmartClass.Views.SettingsPages;
 using ClassIsland.AISmartClass.Services.Automation.Actions;
 using ClassIsland.AISmartClass.Services.Assistant;
 using ClassIsland.AISmartClass.Services.Assistant.Agent;
+using FluentAvalonia.UI.Controls;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -426,13 +427,10 @@ public class Plugin : PluginBase
             ?? throw new InvalidOperationException("插件配置目录尚未初始化");
         Directory.CreateDirectory(configFolder);
         var configPath = Path.Combine(configFolder, "aisettings.json");
-        var json = JsonSerializer.Serialize(settings, new JsonSerializerOptions
-        {
-            WriteIndented = true
-        });
 
         lock (SettingsFileLock)
         {
+            var json = JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true });
             var temporary = configPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
@@ -480,7 +478,10 @@ public class Plugin : PluginBase
         private readonly ClassIsland.Core.Abstractions.Services.ITaskBarIconService? _taskBarIconService;
         private readonly Microsoft.Extensions.Logging.ILoggerFactory? _loggerFactory;
         private readonly AssistantWelcomeStartup _welcome;
+        private readonly ClassIslandWelcomeIntegration _classIslandWelcome;
         private Action? _stopWaitingForAgentWelcome;
+        private WelcomeWizard? _originalWelcome;
+        private bool _showingOnboardingOffer;
         private volatile bool _stopping;
 
         public PluginInitializer(
@@ -488,19 +489,23 @@ public class Plugin : PluginBase
             ILessonsService lessonsService,
             ClassIsland.Core.Abstractions.Services.ITaskBarIconService? taskBarIconService,
             Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory,
-            AssistantWelcomeStartup welcome)
+            AssistantWelcomeStartup welcome,
+            ClassIslandWelcomeIntegration classIslandWelcome)
         {
             _profileService = profileService;
             _lessonsService = lessonsService;
             _taskBarIconService = taskBarIconService;
             _loggerFactory = loggerFactory;
             _welcome = welcome;
+            _classIslandWelcome = classIslandWelcome;
         }
 
         public Task StartAsync(CancellationToken cancellationToken)
         {
             // 初始化日志服务，使日志自动写入 ClassIsland 日志系统
             Logger.Initialize(_loggerFactory);
+            _classIslandWelcome.OnboardingCompleted += OnClassIslandOnboardingCompleted;
+            Dispatcher.UIThread.Post(_classIslandWelcome.ObserveOpenWindows);
 
             // 启动匿名遥测（未启用或未配置服务器时自动跳过）
             try
@@ -546,7 +551,7 @@ public class Plugin : PluginBase
 
         private void StartWelcomeWhenReady()
         {
-            if (_welcome.StartupGuide == AssistantWelcomeStartup.Guide.None || ClassIsland.Core.AppBase.Current is not { } app) return;
+            if (ClassIsland.Core.AppBase.Current is not { } app) return;
             var scheduled = 0;
 
             void Show() => Dispatcher.UIThread.Post(() =>
@@ -555,6 +560,12 @@ public class Plugin : PluginBase
                 try
                 {
                     var owner = app.MainWindow as Window;
+                    if (_welcome.ShouldShowOnboardingOffer(_sharedSettings?.ShowWelcomeAfterClassIslandOnboarding != false))
+                    {
+                        ContinueAfterClassIslandOnboarding(app);
+                        return;
+                    }
+
                     switch (_welcome.StartupGuide)
                     {
                         case AssistantWelcomeStartup.Guide.Agent when owner != null:
@@ -568,27 +579,7 @@ public class Plugin : PluginBase
                             });
                             break;
                         case AssistantWelcomeStartup.Guide.Original:
-                            var wizard = new WelcomeWizard(_welcome);
-                            wizard.WizardCompleted += settings =>
-                            {
-                                try
-                                {
-                                    SaveAISettingsFile(settings);
-                                    SyncAISettings(settings);
-                                    _welcome.MarkSetupCompleted();
-                                }
-                                catch (Exception ex)
-                                {
-                                    Logger.Error($"欢迎向导保存设置失败: {ex.GetType().Name}");
-                                    wizard.ShowSaveFailure();
-                                }
-                            };
-                            if (owner is { IsVisible: true }) wizard.Show(owner);
-                            else
-                            {
-                                wizard.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-                                wizard.Show();
-                            }
+                            ShowOriginalWelcome(owner);
                             break;
                     }
                 }
@@ -603,6 +594,103 @@ public class Plugin : PluginBase
                 app.AppStarted -= OnStarted;
                 if (Interlocked.Exchange(ref scheduled, 1) == 0) Show();
             }
+        }
+
+        private void OnClassIslandOnboardingCompleted()
+        {
+            if (ClassIsland.Core.AppBase.Current is { MainWindow: not null } app)
+                Dispatcher.UIThread.Post(() => ContinueAfterClassIslandOnboarding(app), DispatcherPriority.Background);
+        }
+
+        private void ContinueAfterClassIslandOnboarding(ClassIsland.Core.AppBase app)
+        {
+            if (_stopping || _showingOnboardingOffer) return;
+            try
+            {
+                if (_welcome.ShouldShowOnboardingOffer(_sharedSettings?.ShowWelcomeAfterClassIslandOnboarding != false)
+                    && app.GetRootWindow() is { IsVisible: true } owner)
+                    _ = OfferOnboardingWelcomeAsync(owner);
+                else if (_welcome.IsFirstRunRequested)
+                    ShowOriginalWelcome(app.MainWindow as Window);
+            }
+            catch (Exception ex) { Logger.Error($"继续 AIIsland 欢迎流程失败: {ex.GetType().Name}"); }
+        }
+
+        private async Task OfferOnboardingWelcomeAsync(Window owner)
+        {
+            if (_stopping || _showingOnboardingOffer) return;
+            _showingOnboardingOffer = true;
+            try
+            {
+                // The ClassIsland timetable window can be only one row high. Use a separate window.
+                var dialog = new TaskDialog
+                {
+                    XamlRoot = owner,
+                    Title = "AIIsland",
+                    Header = "要打开 AIIsland 欢迎向导吗？",
+                    Content = AssistantUiDialogs.MessageContent("AIIsland 为 ClassIsland 提供智能课表提醒、学习总结和可随时提问的岛上助手。"),
+                    Buttons =
+                    [
+                        new TaskDialogButton("确定", TaskDialogStandardResult.OK),
+                        new TaskDialogButton("取消", TaskDialogStandardResult.Cancel) { IsDefault = true }
+                    ]
+                };
+                var confirmed = Equals(await dialog.ShowAsync(showHosted: false), TaskDialogStandardResult.OK);
+                if (_stopping || !owner.IsVisible) return;
+                if (confirmed)
+                {
+                    if (_sharedSettings is { } current)
+                    {
+                        var updated = JsonSerializer.Deserialize<AISettings>(JsonSerializer.Serialize(current))!;
+                        updated.WizardCompleted = false;
+                        SaveAISettingsFile(updated);
+                        SyncAISettings(updated);
+                    }
+
+                    _welcome.RequestFirstRun();
+                }
+
+                _welcome.DismissOnboardingOffer();
+                if (!confirmed) return;
+
+                _stopWaitingForAgentWelcome?.Invoke();
+                _stopWaitingForAgentWelcome = null;
+                _originalWelcome?.Close();
+                ShowOriginalWelcome(owner);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"处理 ClassIsland 迎新确认失败: {ex.GetType().Name}");
+                await AssistantUiDialogs.ShowMessageAsync(owner, "无法打开欢迎向导", "请检查 AIIsland 配置目录的权限。");
+            }
+            finally { _showingOnboardingOffer = false; }
+        }
+
+        private void ShowOriginalWelcome(Window? owner)
+        {
+            if (_originalWelcome != null) return;
+            var wizard = _welcome.IsFirstRunRequested && _sharedSettings is { } existing
+                ? new WelcomeWizard(_welcome, JsonSerializer.Deserialize<AISettings>(JsonSerializer.Serialize(existing))!)
+                : new WelcomeWizard(_welcome);
+            wizard.WizardCompleted += settings =>
+            {
+                try
+                {
+                    SaveAISettingsFile(settings);
+                    SyncAISettings(settings);
+                    _welcome.MarkSetupCompleted();
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error($"欢迎向导保存设置失败: {ex.GetType().Name}");
+                    wizard.ShowSaveFailure();
+                }
+            };
+            if (owner is not { IsVisible: true }) wizard.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            if (owner is { IsVisible: true }) wizard.Show(owner);
+            else wizard.Show();
+            _originalWelcome = wizard;
+            wizard.Closed += (_, _) => _originalWelcome = null;
         }
 
         private void StartAssistantDesktopWhenReady()
@@ -671,10 +759,12 @@ public class Plugin : PluginBase
         public async Task StopAsync(CancellationToken cancellationToken)
         {
             _stopping = true;
+            _classIslandWelcome.OnboardingCompleted -= OnClassIslandOnboardingCompleted;
             Dispatcher.UIThread.Post(() =>
             {
                 _stopWaitingForAgentWelcome?.Invoke();
                 _stopWaitingForAgentWelcome = null;
+                _classIslandWelcome.Dispose();
                 AssistantDesktopButton.CloseCurrent();
             });
             BusinessTime.Reset();
@@ -701,7 +791,14 @@ public class Plugin : PluginBase
 
             // 0. 存储配置文件夹路径供其他组件使用
             ConfigFolderPath = PluginConfigFolder;
-            services.AddSingleton(new AssistantWelcomeStartup(PluginConfigFolder));
+            var welcomeStartup = new AssistantWelcomeStartup(PluginConfigFolder);
+            services.AddSingleton(welcomeStartup);
+            // The host can open its welcome wizard before hosted services finish starting.
+            var isOnboardingLaunch = Environment.GetCommandLineArgs().Contains("--onboarding");
+            services.AddSingleton(new ClassIslandWelcomeIntegration(
+                () => welcomeStartup.MarkOnboardingCompleted(
+                    _sharedSettings?.ShowWelcomeAfterClassIslandOnboarding != false, isOnboardingLaunch),
+                isOnboardingLaunch));
 
             // 1. 初始化 AI 报错文案生成器（不再内置预设句子，失败时明确报错）
             var fallback = new AiErrorPhraseService();

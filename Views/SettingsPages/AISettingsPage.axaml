@@ -279,6 +279,19 @@
             </Border>
 
             <Border Classes="setting-row">
+                <Grid ColumnDefinitions="0,*,Auto" ColumnSpacing="14">
+                    <TextBlock Text="&#xE192;" Classes="row-icon"/>
+                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Text="ClassIsland 翻新时清除 API Key" Classes="row-title"/>
+                        <TextBlock Text="确认翻新或迎新时清除 AIIsland 保存的密钥。翻新后需要重新填写。" Classes="row-description"/>
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="2" x:Name="ClearApiKeyOnRefreshSwitch"
+                                  AutomationProperties.Name="ClassIsland 翻新时清除 API Key"
+                                  OnContent="开启" OffContent="关闭" VerticalAlignment="Center"/>
+                </Grid>
+            </Border>
+
+            <Border Classes="setting-row">
                 <Grid ColumnDefinitions="0,*,320" ColumnSpacing="14">
                     <TextBlock Text="&#xE950;" Classes="row-icon"/>
                     <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
@@ -906,6 +919,18 @@
                                 <TextBlock Text="再次打开初始配置向导，重新检查和设置主要功能。" Classes="row-description"/>
                             </StackPanel>
                             <Button Grid.Column="1" x:Name="WelcomeWizardButton" Content="运行" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+
+                    <Border Classes="setting-row">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                            <StackPanel Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Text="ClassIsland 迎新后询问是否打开欢迎向导" Classes="row-title"/>
+                                <TextBlock Text="ClassIsland 完成迎新后，询问是否重新运行 AIIsland 欢迎向导。" Classes="row-description"/>
+                            </StackPanel>
+                            <ToggleSwitch Grid.Column="1" x:Name="ShowWelcomeAfterOnboardingSwitch"
+                                          AutomationProperties.Name="ClassIsland 迎新后询问是否打开 AIIsland 欢迎向导"
+                                          OnContent="开启" OffContent="关闭" VerticalAlignment="Center"/>
                         </Grid>
                     </Border>
 

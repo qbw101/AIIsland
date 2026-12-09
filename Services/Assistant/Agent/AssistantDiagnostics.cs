@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Net.Sockets;
 using System.Text.Json;
 using ClassIsland.AISmartClass.Services.Telemetry;
@@ -7,13 +8,15 @@ namespace ClassIsland.AISmartClass.Services.Assistant.Agent;
 internal static class AssistantDiagnostics
 {
     private static readonly object FailureKey = new();
+    private static readonly object HostExitCodeKey = new();
     internal const string OutcomeTool = "agent_task_outcome";
     private static readonly string[] OutcomeReasons =
         ["missing_input", "capability_unavailable", "environment_incompatible", "tool_failed", "permission_required", "refused", "partial_result", "other"];
 
     private static bool IsKnownIncompleteReason(string? reason) =>
         OutcomeReasons.Contains(reason, StringComparer.Ordinal) || reason is "configuration" or "host_missing" or
-            "host_start" or "host_exit" or "host_error" or "protocol_error" or "model_request_failed" or "unknown_tool" or
+            "host_start" or "host_exit" or "host_error" or "host_startup_exit" or "dotnet_not_found" or "dotnet_framework_missing" or
+            "dotnet_runtime_load" or "protocol_error" or "model_request_failed" or "unknown_tool" or
             "empty_response" or "timeout" or "run_failed" or "output_limit";
 
     internal static AssistantToolDefinition OutcomeDefinition { get; } = new(OutcomeTool,
@@ -81,8 +84,12 @@ internal static class AssistantDiagnostics
     internal static void Error(Guid runId, string stage, string code, Exception? error = null, string? tool = null)
         => Report(runId, "error", stage, code, error, tool);
 
-    internal static Exception Failure(string stage, string code, string message, Exception? inner = null) =>
-        Tag(new InvalidOperationException(message, inner), stage, code);
+    internal static Exception Failure(string stage, string code, string message, Exception? inner = null, int? hostExitCode = null)
+    {
+        var failure = Tag(new InvalidOperationException(message, inner), stage, code);
+        if (hostExitCode is { } exitCode) failure.Data[HostExitCodeKey] = exitCode;
+        return failure;
+    }
 
     internal static Exception Tag(Exception error, string stage, string code)
     {
@@ -150,6 +157,8 @@ internal static class AssistantDiagnostics
             context["errorType"] = error.GetType().FullName ?? error.GetType().Name;
             for (var cause = error; cause != null; cause = cause.InnerException)
             {
+                if (cause is Win32Exception native) context["nativeErrorCode"] = native.NativeErrorCode.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (cause.Data[HostExitCodeKey] is int exitCode) context["hostExitCode"] = $"0x{exitCode:X8}";
                 if (cause is HttpRequestException { StatusCode: { } status })
                     context["httpStatus"] = ((int)status).ToString(System.Globalization.CultureInfo.InvariantCulture);
                 if (cause is SocketException socket) context["socketError"] = socket.SocketErrorCode.ToString();

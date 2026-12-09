@@ -20,6 +20,7 @@ public partial class AssistantDesktopButton : Window
     private const double MoveDurationMilliseconds = 64;
     private static readonly TimeSpan FirstMoveFrame = TimeSpan.FromMilliseconds(16);
     private static AssistantDesktopButton? _instance;
+    internal static event Action<bool>? EnabledChanged;
     private static readonly TimeSpan NoticeDuration = TimeSpan.FromSeconds(7);
     private static readonly TimeSpan ResultDuration = TimeSpan.FromMinutes(2);
     private readonly IslandAssistantService _assistant;
@@ -144,7 +145,25 @@ public partial class AssistantDesktopButton : Window
 
     internal static void CloseCurrent() => _instance?.Close();
 
-    internal static void ApplyEnabled(bool enabled)
+    internal static void SetEnabled(bool enabled)
+    {
+        var previous = AssistantDesktopSettings.Load();
+        (previous with { Enabled = enabled }).Save();
+        try { ApplyEnabled(enabled); }
+        catch
+        {
+            previous.Save();
+            ApplyEnabled(previous.Enabled);
+            throw;
+        }
+        foreach (var listener in EnabledChanged?.GetInvocationList() ?? [])
+        {
+            try { ((Action<bool>)listener)(enabled); }
+            catch (Exception ex) { Logger.Info($"无法刷新悬浮按钮设置: {ex.GetType().Name}"); }
+        }
+    }
+
+    private static void ApplyEnabled(bool enabled)
     {
         if (enabled) ShowIfEnabled();
         else CloseCurrent();

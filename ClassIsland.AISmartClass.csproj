@@ -46,6 +46,24 @@
         <Copy SourceFiles="@(AgentHostPublishFiles)" DestinationFiles="@(AgentHostPublishFiles->'$(PublishDir)AgentHost\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     </Target>
 
+    <Target Name="BundleAgentHostForCipx" BeforeTargets="CreateCipx" DependsOnTargets="CopyAgentHost"
+            Condition="'$(CreateCipx)' == 'true'">
+        <PropertyGroup>
+            <_AgentHostBundleRoot>$(MSBuildProjectDirectory)/obj/agenthost-standalone/$(Configuration)</_AgentHostBundleRoot>
+        </PropertyGroup>
+        <ItemGroup>
+            <_AgentHostRuntime Include="win-x64;win-arm64;win-x86" />
+        </ItemGroup>
+        <Exec Command="dotnet publish &quot;$(MSBuildProjectDirectory)/AgentHost/AIIsland.AgentHost.csproj&quot; --configuration &quot;$(Configuration)&quot; --runtime %(_AgentHostRuntime.Identity) --artifacts-path &quot;$(_AgentHostBundleRoot)/%(_AgentHostRuntime.Identity)&quot; --output &quot;$(_AgentHostBundleRoot)/%(_AgentHostRuntime.Identity)/package&quot; -p:BundleAgentHost=true --nologo"
+              UseUtf8Encoding="Always" StdOutEncoding="UTF-8" StdErrEncoding="UTF-8" />
+        <Copy SourceFiles="@(_AgentHostRuntime->'$(_AgentHostBundleRoot)/%(Identity)/package/AIIsland.AgentHost.exe')"
+              DestinationFiles="@(_AgentHostRuntime->'$(TargetDir)AgentHost/%(Identity)/AIIsland.AgentHost.exe')" SkipUnchangedFiles="true" />
+        <Copy SourceFiles="@(_AgentHostRuntime->'$(_AgentHostBundleRoot)/%(Identity)/package/dotnet-LICENSE.TXT')"
+              DestinationFiles="@(_AgentHostRuntime->'$(TargetDir)AgentHost/%(Identity)/dotnet-LICENSE.TXT')" SkipUnchangedFiles="true" />
+        <Copy SourceFiles="@(_AgentHostRuntime->'$(_AgentHostBundleRoot)/%(Identity)/package/dotnet-THIRD-PARTY-NOTICES.TXT')"
+              DestinationFiles="@(_AgentHostRuntime->'$(TargetDir)AgentHost/%(Identity)/dotnet-THIRD-PARTY-NOTICES.TXT')" SkipUnchangedFiles="true" />
+    </Target>
+
     <!-- 打包前剔除运行期用不到的文件：调试符号、XML 文档注释，以及 runtimes 下与根目录重复的程序集。
          WebView2Loader 等原生库仍保留，只删被根目录同名文件覆盖的 win/lib 副本。 -->
     <Target Name="TrimPackagePayload" BeforeTargets="CreateCipx" DependsOnTargets="CopyAgentHost"

@@ -26,6 +26,14 @@ public partial class AISettings : ObservableObject
     // API 密钥（本地存储，不出网）
 
     [ObservableProperty]
+    [property: JsonPropertyName("clearApiKeyOnClassIslandRefresh")]
+    private bool _clearApiKeyOnClassIslandRefresh;
+
+    [ObservableProperty]
+    [property: JsonPropertyName("showWelcomeAfterClassIslandOnboarding")]
+    private bool _showWelcomeAfterClassIslandOnboarding = true;
+
+    [ObservableProperty]
     [property: JsonPropertyName("model")]
     private string _model = "deepseek-chat";
     // 模型名称，如 deepseek-chat / gpt-4o-mini / qwen-turbo

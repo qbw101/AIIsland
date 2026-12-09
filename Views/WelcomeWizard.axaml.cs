@@ -92,6 +92,9 @@ public partial class WelcomeWizard : Window
 
     internal WelcomeWizard(AssistantWelcomeStartup startupWelcome) : this() => _startupWelcome = startupWelcome;
 
+    internal WelcomeWizard(AssistantWelcomeStartup startupWelcome, AISettings existingSettings)
+        : this(existingSettings) => _startupWelcome = startupWelcome;
+
     /// <summary>右下角轻提示，与设置页保持一致。</summary>
     private void ShowToast(string message, ToastKind kind = ToastKind.Info, int? durationMs = null)
         => _toast?.Show(message, kind, durationMs);

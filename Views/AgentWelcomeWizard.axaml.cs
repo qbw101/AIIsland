@@ -39,6 +39,7 @@ public sealed partial class AgentWelcomeWizard : Window
     private Step _step;
     private bool _closed;
     private bool _runningCheck;
+    private bool _loadingDesktopButton;
     private bool _hostChecked;
     private string? _hostError;
     private (ModelConfig Config, bool Success)? _connection;
@@ -49,6 +50,7 @@ public sealed partial class AgentWelcomeWizard : Window
     public AgentWelcomeWizard()
     {
         InitializeComponent();
+        DesktopButtonSetting.IsVisible = OperatingSystem.IsWindows();
         _demo = new AgentWelcomeAnimation();
         TabIndicator.RenderTransform = _tabIndicatorOffset;
         ShowStep(Step.Welcome);
@@ -84,6 +86,7 @@ public sealed partial class AgentWelcomeWizard : Window
     {
         Plugin.AISettingsChanged += SettingsChanged;
         AssistantHotkeyService.Status.PropertyChanged += ShortcutsChanged;
+        AssistantDesktopButton.EnabledChanged += UpdateDesktopButton;
         Activated += OnActivated;
         Deactivated += OnDeactivated;
         _contentEntrance.Start(PageFor(_step), static () => AssistantAppearance.Animate);
@@ -101,6 +104,7 @@ public sealed partial class AgentWelcomeWizard : Window
         _lifetime.Dispose();
         Plugin.AISettingsChanged -= SettingsChanged;
         AssistantHotkeyService.Status.PropertyChanged -= ShortcutsChanged;
+        AssistantDesktopButton.EnabledChanged -= UpdateDesktopButton;
         Activated -= OnActivated;
         Deactivated -= OnDeactivated;
         if (ReferenceEquals(_instance, this)) _instance = null;
@@ -202,9 +206,32 @@ public sealed partial class AgentWelcomeWizard : Window
             Step.Shortcuts => "下一步",
             _ => "完成"
         };
-        if (_step == Step.Checks) BuildChecks();
+        if (_step == Step.Checks)
+        {
+            if (DesktopButtonSetting.IsVisible) UpdateDesktopButton(AssistantDesktopSettings.Load().Enabled);
+            BuildChecks();
+        }
         if (_step == Step.Shortcuts) BuildShortcuts();
         if (_step == Step.Experience) BuildExperience();
+    }
+
+    private void UpdateDesktopButton(bool enabled)
+    {
+        _loadingDesktopButton = true;
+        try { DesktopButtonSwitch.IsChecked = enabled; }
+        finally { _loadingDesktopButton = false; }
+    }
+
+    private void OnDesktopButtonChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_loadingDesktopButton || !DesktopButtonSetting.IsVisible || _closed) return;
+        try { AssistantDesktopButton.SetEnabled(DesktopButtonSwitch.IsChecked == true); }
+        catch (Exception ex)
+        {
+            Logger.Info($"向导无法更新悬浮按钮设置: {ex.GetType().Name}");
+            UpdateDesktopButton(AssistantDesktopSettings.Load().Enabled);
+            Toast.Show("无法更新悬浮按钮设置，请重试。", ToastKind.Error);
+        }
     }
 
     private static ModelConfig CurrentModel()

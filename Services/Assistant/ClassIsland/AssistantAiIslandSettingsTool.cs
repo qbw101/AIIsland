@@ -199,7 +199,7 @@ internal sealed class AssistantAiIslandSettingsTool
         if (OperatingSystem.IsWindows())
             yield return Bind("desktop_button", "assistant", "桌面悬浮按钮", "assistant-desktop.json", "布尔值",
                 () => AssistantDesktopSettings.Load().Enabled, path => ReadFile<AssistantDesktopSettings>(path).Enabled,
-                SaveDesktop, Boolean, null, "保存后更新桌面悬浮按钮。");
+                AssistantDesktopButton.SetEnabled, Boolean, null, "保存后更新桌面悬浮按钮。");
     }
 
     private static Setting Bind<T>(string key, string group, string label, string file, string format,
@@ -274,16 +274,4 @@ internal sealed class AssistantAiIslandSettingsTool
         Plugin.AssistantContext.Reload();
     }
 
-    private static void SaveDesktop(bool enabled)
-    {
-        var previous = AssistantDesktopSettings.Load();
-        (previous with { Enabled = enabled }).Save();
-        try { AssistantDesktopButton.ApplyEnabled(enabled); }
-        catch
-        {
-            previous.Save();
-            AssistantDesktopButton.ApplyEnabled(previous.Enabled);
-            throw;
-        }
-    }
 }
