@@ -2,7 +2,7 @@
 
 为你的校园课表注入 AI 智能 ✨ AIIsland 是 ClassIsland 插件，提供校园提醒、学习组件、考试模式和岛上助手。[ClassIsland 项目](https://github.com/ClassIsland/ClassIsland)
 
-**适用环境**　Windows · ClassIsland 2.x · AIIsland `2.0.0-rc.2` 发布候选版
+**适用环境**　Windows · ClassIsland 2.x · AIIsland `2.0.0.0` 正式版
 
 [安装与上手](#安装与上手) · [岛上助手](#岛上助手) · [考试模式](#考试模式) · [功能展示](#功能展示) · [插件 API](#插件-api) · [更新日志](https://github.com/qbw101/AIIsland/blob/main/CHANGELOG.md)
 
@@ -22,7 +22,7 @@
 3. 在向导的使用前检查中查看「✓ 已完成」和「○ 未完成」。检查项包括模型连接、Agent 后端、联网搜索、网页读取、读图能力、课表、组件、外部插件授权、语音和快捷键。可在这一页按需开启默认关闭的「桌面悬浮按钮」。手动测试会弹出 Toast 提示，后续页面可查看或练习快捷键。
 4. 在组件库添加「AIIsland 岛上助手」，按 `Ctrl+Alt+A` 打开聊天窗口。可以先问「我下一节是什么课？」。
 
-Windows `.cipx` 安装包自带 x64、ARM64 和 x86 的 AgentHost 及其 .NET 运行时。安装后，岛上助手可直接启动。可在「ClassIsland 设置 → AIIsland agent设置 → 查看使用引导」检查后端。
+安装包包含 AgentHost。已有兼容的 .NET 时会直接使用。打开「ClassIsland 设置 → AIIsland Agent 设置 → 查看使用引导 → 配置检查」，点击「运行时安装」查看安装窗口。Windows 和 macOS 缺少运行时时可自动下载安装到当前用户目录，也可以手动下载。Linux 安装窗口会识别发行版，按步骤提供可单独复制的命令。安装后点击「重新检测」。
 
 ## 目前已实现的功能
 
@@ -208,7 +208,7 @@ AI 请求失败时会显示具体原因，例如密钥无效、超时或限流�
 dotnet build ClassIsland.AISmartClass.csproj -c Release
 ```
 
-使用 `dotnet build ClassIsland.AISmartClass.csproj -c Release -p:CreateCipx=true` 构建包含 AgentHost 运行时的安装包。首次打包会还原对应架构的 .NET 运行时包。
+使用 `dotnet build ClassIsland.AISmartClass.csproj -c Release -p:CreateCipx=true` 打包。安装包输出到 `dist/ClassIsland.AISmartClass.cipx`。
 
 在含 `scripts` 目录的 AIIsland 开发工作区，升级依赖后可更新或检查随插件分发的许可清单。
 

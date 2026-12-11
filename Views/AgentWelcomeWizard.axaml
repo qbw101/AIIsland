@@ -326,6 +326,8 @@
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
                     <Button Content="稍后体验" Classes="quiet" Click="OnDismiss"/>
                     <TextBlock x:Name="ActionNotice" Grid.Column="1" Classes="wizard-detail" VerticalAlignment="Center"/>
+                    <Button x:Name="WatchIntroVideoButton" Grid.Column="2" Content="观看介绍视频" Click="OnWatchIntroVideo"
+                            ToolTip.Tip="课表交给它，课本变课件——ClassIsland 课堂 AI 助手 AIIsland"/>
                     <Button x:Name="PreviousButton" Grid.Column="2" Content="上一步" Click="OnPrevious"/>
                     <Button x:Name="NextButton" Grid.Column="3" MinWidth="120" Classes="primary" Click="OnNext"/>
                 </Grid>

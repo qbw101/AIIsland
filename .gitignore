@@ -24,3 +24,6 @@ Thumbs.db
 # image/  -- 用户要求推送截图，已取消排除
 *.bak
 *.bak*
+
+# 插件安装包归档
+dist/

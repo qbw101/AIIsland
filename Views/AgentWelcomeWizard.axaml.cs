@@ -41,7 +41,10 @@ public sealed partial class AgentWelcomeWizard : Window
     private bool _runningCheck;
     private bool _loadingDesktopButton;
     private bool _hostChecked;
+    private bool _checkingHost;
     private string? _hostError;
+    private string? _runtimeProgress;
+    private string? _runtimeError;
     private (ModelConfig Config, bool Success)? _connection;
     private (ModelConfig Config, string Message)? _vision;
     private (WebSearchConfig Config, bool Success, string Message)? _search;
@@ -125,12 +128,14 @@ public sealed partial class AgentWelcomeWizard : Window
         _step = step;
         StepTabs.SelectedIndex = (int)step;
         if (step == Step.Welcome) WelcomeDemo.Content = _demo;
+        WatchIntroVideoButton.IsVisible = step == Step.Welcome;
         PreviousButton.IsVisible = step != Step.Welcome;
         ActionNotice.Text = "";
         ExperienceStatus.IsVisible = false;
         PageScroll.Offset = default;
         Refresh();
 
+        if (step == Step.Checks && !_hostChecked) CheckHost();
         if (step == Step.Shortcuts && !_tutorialOffered) StartTutorial();
 
         var nextPage = PageFor(step);
@@ -269,8 +274,18 @@ public sealed partial class AgentWelcomeWizard : Window
         AddCheck(configured && _connection == (model, true), "模型连接",
             $"{platform} · {(model.Model.Length == 0 ? "未选择模型" : model.Model)} · {apiStatus}",
             configured ? "测试连接" : null, TestConnection, "配置 AI", OpenModelSetup);
+        var runtime = AgentHostRuntime.Locate();
+        var canInstallRuntime = AgentHostRuntime.ManagedRoot != null;
+        var runtimeReady = runtime?.Version != null;
+        var runtimeProgress = AgentHostRuntimeInstaller.Current;
+        var runtimeDetail = runtime?.Version is { } version
+            ? runtime.IsManaged ? $"已为当前用户安装 .NET {version}。" : $"已检测到 .NET {version}。"
+            : runtimeProgress?.Message ?? _runtimeProgress ?? _runtimeError ?? (runtime != null ? "已找到 dotnet，由后端检测确认能否启动。"
+                : canInstallRuntime ? "未检测到兼容运行时，将尝试自动下载安装。" : "可在运行时安装窗口查看安装方法。");
+        AddRow(runtimeReady ? CompletedChecks : PendingChecks, "Agent .NET 运行时", runtimeDetail,
+            "运行时安装", OpenRuntimeInstallWindow, complete: runtimeReady);
         AddCheck(_hostChecked && _hostError == null, "Agent 后端", _hostChecked ? _hostError ?? "本地启动和通信检查已通过"
-            : _runningCheck ? "正在检测后端状态…" : "待检测，使用本地测试消息", "检测后端", CheckHost);
+            : _checkingHost ? "正在检查运行时与后端…" : "待检测，使用本地测试消息", "检测后端", CheckHost);
 
         var componentAdded = ComponentDataAccessService.IsComponentInCurrentLayout(IslandAssistant.ComponentId);
         AddCheck(componentAdded == true, "岛上助手组件", componentAdded switch
@@ -552,12 +567,38 @@ public sealed partial class AgentWelcomeWizard : Window
 
     private void CheckHost() => RunCheck(async ct =>
     {
-        var error = await AgentHostBackend.CheckStartupAsync(ct);
-        ct.ThrowIfCancellationRequested();
-        _hostError = error;
-        _hostChecked = true;
-        return error == null ? ("Agent 后端可以运行。", ToastKind.Success) : (error, ToastKind.Error);
+        _checkingHost = true;
+        _runtimeError = null;
+        Refresh();
+        try
+        {
+            var error = await AgentHostBackend.CheckStartupAsync(ct, progress => Dispatcher.UIThread.Post(() =>
+            {
+                if (_closed || !_checkingHost) return;
+                _runtimeProgress = progress;
+                if (_step == Step.Checks) Refresh();
+            }));
+            ct.ThrowIfCancellationRequested();
+            _hostError = error;
+            _hostChecked = true;
+            if (_runtimeProgress != null && AgentHostRuntime.Locate() == null) _runtimeError = error;
+            return error == null ? ("Agent 后端可以运行。", ToastKind.Success) : (error, ToastKind.Error);
+        }
+        finally
+        {
+            _checkingHost = false;
+            _runtimeProgress = null;
+        }
     }, "正在检测 Agent 后端…");
+
+    private async void OpenRuntimeInstallWindow()
+    {
+        await new AgentRuntimeInstallWindow().ShowDialog(this);
+        if (_closed) return;
+        Refresh();
+        if (!_runningCheck && (!_hostChecked || _hostError != null) && AgentHostRuntime.Locate()?.Version != null)
+            CheckHost();
+    }
 
     private void TestVision() => RunCheck(async ct =>
     {
@@ -693,6 +734,21 @@ public sealed partial class AgentWelcomeWizard : Window
 
     private void OnConfigureShortcuts(object? sender, RoutedEventArgs e) => ConfigureShortcuts();
     private void OnPracticeOpen(object? sender, RoutedEventArgs e) => IslandAssistantWindow.Open();
+    private async void OnWatchIntroVideo(object? sender, RoutedEventArgs e)
+    {
+        var uri = new Uri("https://www.bilibili.com/video/BV1i7CBz4ELP/?share_source=copy_web&vd_source=756c1400834d2126eebf435a339fc67a");
+        try
+        {
+            if (await Launcher.LaunchUriAsync(uri)) return;
+        }
+        catch (Exception ex)
+        {
+            Logger.Info($"Agent 向导打开介绍视频失败: {ex.GetType().Name}");
+        }
+
+        if (!_closed) Toast.Show("无法打开介绍视频，请检查默认浏览器设置。", ToastKind.Error);
+    }
+
     private void OnDismiss(object? sender, RoutedEventArgs e) => Close();
     private void OnPrevious(object? sender, RoutedEventArgs e) => ShowStep(_step - 1);
     private void OnOpenWithoutPrompt(object? sender, RoutedEventArgs e)
@@ -711,7 +767,6 @@ public sealed partial class AgentWelcomeWizard : Window
             return;
         }
         ShowStep(_step + 1);
-        if (_step == Step.Checks && !_hostChecked && !_runningCheck) CheckHost();
     }
 
     private void OpenExample(string question, bool usesSchedule)

@@ -16,7 +16,7 @@ internal static class AssistantDiagnostics
     private static bool IsKnownIncompleteReason(string? reason) =>
         OutcomeReasons.Contains(reason, StringComparer.Ordinal) || reason is "configuration" or "host_missing" or
             "host_start" or "host_exit" or "host_error" or "host_startup_exit" or "dotnet_not_found" or "dotnet_framework_missing" or
-            "dotnet_runtime_load" or "protocol_error" or "model_request_failed" or "unknown_tool" or
+            "dotnet_runtime_load" or "dotnet_install_failed" or "protocol_error" or "model_request_failed" or "unknown_tool" or
             "empty_response" or "timeout" or "run_failed" or "output_limit";
 
     internal static AssistantToolDefinition OutcomeDefinition { get; } = new(OutcomeTool,

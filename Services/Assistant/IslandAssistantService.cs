@@ -402,7 +402,7 @@ public sealed class IslandAssistantService
                 {
                     if (update.Kind == "task_incomplete")
                         incomplete = true;
-                    else if (update.Kind == "context")
+                    else if (update.Kind is "context" or "runtime_setup")
                         Update(id, s => s with { Message = update.Text });
                     else if (update.Kind is "reasoning" or "tool" or "tool_result" or "tool_error")
                         Update(id, s => s with

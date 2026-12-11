@@ -7,65 +7,98 @@ namespace ClassIsland.AISmartClass.Services.Assistant.Agent;
 
 internal static class AgentHostRuntime
 {
-    private const int RequiredMajor = 8;
+    internal const int RequiredMajor = 8;
+    internal const string UosRuntimeDirectoryName = "aiisland-runtime-8";
     private static string ExecutableName => OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet";
 
-    internal static string? Locate() => SelectHost(HostCandidates());
+    internal sealed record Installation(string Executable, Version? Version, bool IsManaged = false);
 
-    internal static string? LocateBundled(string directory) => OperatingSystem.IsWindows()
-        ? SelectBundledHost(directory, RuntimeInformation.OSArchitecture, RuntimeInformation.ProcessArchitecture)
+    internal static string? AutoInstallRid => RuntimeInformation.OSArchitecture switch
+    {
+        Architecture.X64 when OperatingSystem.IsWindows() => "win-x64",
+        Architecture.Arm64 when OperatingSystem.IsWindows() => "win-arm64",
+        Architecture.X86 when OperatingSystem.IsWindows() => "win-x86",
+        Architecture.X64 when OperatingSystem.IsMacOS() => "osx-x64",
+        Architecture.Arm64 when OperatingSystem.IsMacOS() => "osx-arm64",
+        _ => null
+    };
+
+    internal static string? ManagedRoot => AutoInstallRid is { } rid
+        ? Append(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+            Environment.SpecialFolderOption.DoNotVerify), "AIIsland", "AgentHost", "runtimes", rid)
         : null;
 
-    internal static string? SelectBundledHost(string directory, Architecture osArchitecture, Architecture processArchitecture)
+    internal static Installation? Locate()
+        => SelectHost(HostCandidates(), allowUnverified: ManagedRoot == null)
+           ?? (AutoInstallRid is { } rid && ManagedRoot is { } root ? LocateManaged(root, rid) : null);
+
+    internal static Installation? LocateManaged(string root, string rid)
     {
-        foreach (var architecture in new[] { osArchitecture, processArchitecture }.Distinct())
+        try
         {
-            var runtime = architecture switch
+            if (!Directory.Exists(root)) return null;
+            return Directory.EnumerateDirectories(root, "runtime-*").Select(directory =>
             {
-                Architecture.X64 => "win-x64",
-                Architecture.Arm64 => "win-arm64",
-                Architecture.X86 => "win-x86",
-                _ => null
-            };
-            if (runtime == null) continue;
-            var path = Path.Combine(directory, runtime, "AIIsland.AgentHost.exe");
-            if (File.Exists(path)) return path;
+                var executable = Path.Combine(directory, ExecutableForRid(rid));
+                var version = ReadDesktopRuntimeVersion(directory, rid.StartsWith("win-", StringComparison.Ordinal));
+                return version == null ? null : new Installation(executable, version, IsManaged: true);
+            }).OfType<Installation>().OrderByDescending(runtime => runtime.Version).FirstOrDefault();
         }
-        return null;
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    internal static string? SelectHost(IEnumerable<string?> candidates)
+    internal static string ExecutableForRid(string rid) => rid.StartsWith("win-", StringComparison.Ordinal) ? "dotnet.exe" : "dotnet";
+
+    internal static Version? ReadDesktopRuntimeVersion(string directory, bool windows)
     {
-        string? existing = null;
-        string? newer = null;
+        if (!File.Exists(Path.Combine(directory, windows ? "dotnet.exe" : "dotnet"))) return null;
+        var fxr = Path.Combine(directory, "host", "fxr");
+        var hostLibrary = windows ? "hostfxr.dll" : "libhostfxr.dylib";
+        if (!Directory.Exists(fxr)
+            || !Directory.EnumerateDirectories(fxr).Any(path => File.Exists(Path.Combine(path, hostLibrary))))
+            return null;
+        return ReadFrameworkVersion(directory, windows ? "coreclr.dll" : "libcoreclr.dylib");
+    }
+
+    internal static Installation? SelectHost(IEnumerable<string?> candidates, bool allowUnverified = false)
+    {
+        Installation? unverified = null;
+        Installation? newer = null;
         var comparison = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         foreach (var candidate in candidates.Distinct(comparison))
         {
             if (candidate == null || !Path.IsPathFullyQualified(candidate)
                 || !comparison.Equals(Path.GetFileName(candidate), ExecutableName) || !File.Exists(candidate)) continue;
-            existing ??= candidate;
-            var major = RuntimeMajor(candidate);
-            if (major == RequiredMajor) return candidate;
-            if (major > RequiredMajor) newer ??= candidate;
+            var runtime = new Installation(candidate, RuntimeVersion(candidate));
+            if (runtime.Version?.Major == RequiredMajor) return runtime;
+            if (runtime.Version != null) newer ??= runtime;
+            else if (allowUnverified) unverified ??= runtime;
         }
-        // Launch the existing host even if its framework layout cannot be inspected, so it can report the precise error.
-        return newer ?? existing;
+        return newer ?? unverified;
     }
 
-    private static int RuntimeMajor(string executable)
+    private static Version? RuntimeVersion(string executable)
     {
         try
         {
             var hostPath = File.ResolveLinkTarget(executable, returnFinalTarget: true)?.FullName ?? executable;
-            var shared = Path.Combine(Path.GetDirectoryName(hostPath)!, "shared", "Microsoft.NETCore.App");
-            if (!Directory.Exists(shared)) return 0;
-            var major = Directory.EnumerateDirectories(shared)
-                .Select(path => Version.TryParse(Path.GetFileName(path), out var version) && version.Major >= RequiredMajor
-                    && File.Exists(Path.Combine(path, "System.Private.CoreLib.dll")) ? version.Major : int.MaxValue)
-                .DefaultIfEmpty(int.MaxValue).Min();
-            return major == int.MaxValue ? 0 : major;
+            var directory = Path.GetDirectoryName(hostPath)!;
+            return OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+                ? ReadDesktopRuntimeVersion(directory, OperatingSystem.IsWindows())
+                : ReadFrameworkVersion(directory);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return 0; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    private static Version? ReadFrameworkVersion(string directory, string? coreLibrary = null)
+    {
+        var shared = Path.Combine(directory, "shared", "Microsoft.NETCore.App");
+        if (!Directory.Exists(shared)) return null;
+        return Directory.EnumerateDirectories(shared)
+            .Select(path => Version.TryParse(Path.GetFileName(path), out var version) && version.Major >= RequiredMajor
+                && File.Exists(Path.Combine(path, "System.Private.CoreLib.dll"))
+                && (coreLibrary == null || File.Exists(Path.Combine(path, coreLibrary))) ? version : null)
+            .OfType<Version>().OrderBy(version => version.Major).ThenByDescending(version => version).FirstOrDefault();
     }
 
     private static IEnumerable<string?> HostCandidates()
@@ -96,10 +129,25 @@ internal static class AgentHostRuntime
             yield return InDirectory(Append(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "dotnet"));
             yield return InDirectory(Append(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "dotnet"));
         }
+        else if (OperatingSystem.IsMacOS())
+        {
+            yield return "/usr/local/share/dotnet/dotnet";
+            if (RuntimeInformation.OSArchitecture == Architecture.Arm64)
+                yield return "/usr/local/share/dotnet/x64/dotnet";
+            yield return "/opt/homebrew/bin/dotnet";
+        }
+        else if (OperatingSystem.IsLinux())
+        {
+            yield return "/usr/share/dotnet/dotnet";
+            yield return "/usr/lib/dotnet/dotnet";
+            yield return "/usr/lib64/dotnet/dotnet";
+        }
 
         foreach (var directory in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
             yield return InDirectory(directory.Trim().Trim('"'));
         yield return InDirectory(Append(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".dotnet"));
+        if (OperatingSystem.IsLinux())
+            yield return InDirectory(Append(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".dotnet", UosRuntimeDirectoryName));
     }
 
     private static string? InDirectory(string? directory) => Append(directory, ExecutableName);

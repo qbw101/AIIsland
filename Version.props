@@ -1,13 +1,15 @@
 <Project>
     <PropertyGroup>
         <AIIslandVersionCore>2.0.0</AIIslandVersionCore>
-        <AIIslandVersionStage>rc</AIIslandVersionStage>
-        <AIIslandVersionSequence>2</AIIslandVersionSequence>
+        <AIIslandVersionStage>stable</AIIslandVersionStage>
+        <AIIslandVersionSequence>0</AIIslandVersionSequence>
 
         <_AIIslandProductVersion>$(AIIslandVersionCore)</_AIIslandProductVersion>
         <_AIIslandProductVersion Condition="'$(AIIslandVersionStage)' != 'stable'">$(AIIslandVersionCore)-$(AIIslandVersionStage).$(AIIslandVersionSequence)</_AIIslandProductVersion>
         <Version>$(_AIIslandProductVersion)</Version>
         <AssemblyVersion>$(AIIslandVersionCore).0</AssemblyVersion>
+        <InformationalVersion Condition="'$(AIIslandVersionStage)' == 'stable'">$(AssemblyVersion)</InformationalVersion>
+        <IncludeSourceRevisionInInformationalVersion Condition="'$(AIIslandVersionStage)' == 'stable'">false</IncludeSourceRevisionInInformationalVersion>
 
         <!-- ClassIsland compares System.Version, which needs a numeric revision. -->
         <_AIIslandStageOffset Condition="'$(AIIslandVersionStage)' == 'alpha'">0</_AIIslandStageOffset>

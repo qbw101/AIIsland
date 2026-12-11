@@ -1,0 +1,79 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:agent="using:ClassIsland.AISmartClass.Services.Assistant.Agent"
+        x:Class="ClassIsland.AISmartClass.Views.AgentRuntimeInstallWindow"
+        Title="安装 .NET 运行时" Width="720" Height="470" MinWidth="540" MinHeight="375"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+        Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+    <Window.Styles>
+        <StyleInclude Source="avares://ClassIsland.AISmartClass/Styles/StableButtonStyles.axaml"/>
+        <Style Selector="TextBlock.runtime-detail">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+    </Window.Styles>
+    <Grid RowDefinitions="Auto,*,Auto" Margin="28">
+        <StackPanel Spacing="8" Margin="0,0,0,20">
+            <TextBlock Text="Agent .NET 运行时" FontSize="26" FontWeight="SemiBold"/>
+            <TextBlock x:Name="PlatformText" Classes="runtime-detail"/>
+        </StackPanel>
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="16">
+                <Border Padding="16" CornerRadius="8" BorderThickness="1"
+                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                    <StackPanel Spacing="10">
+                        <TextBlock x:Name="StatusText" FontWeight="SemiBold" TextWrapping="Wrap"
+                                   AutomationProperties.LiveSetting="Polite"/>
+                        <ProgressBar x:Name="DownloadProgress" IsVisible="False" Maximum="100"
+                                     AutomationProperties.Name="运行时下载进度"/>
+                        <TextBlock x:Name="BytesText" Classes="runtime-detail" IsVisible="False"/>
+                        <TextBlock x:Name="DesktopHelp" Classes="runtime-detail"
+                                   Text="自动测速并选择下载源，失败时切换。安装到当前用户目录，无需管理员权限。"/>
+                    </StackPanel>
+                </Border>
+                <StackPanel x:Name="LinuxHelp" IsVisible="False" Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <StackPanel Spacing="4">
+                            <TextBlock x:Name="LinuxGuideTitle" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="LinuxGuideDetail" Classes="runtime-detail"/>
+                        </StackPanel>
+                        <Button x:Name="LinuxMethodButton" Grid.Column="1" Click="OnSwitchLinuxMethod"
+                                VerticalAlignment="Top" IsVisible="False"/>
+                    </Grid>
+                    <TextBlock x:Name="LinuxVerifyHint" Text="在终端按顺序执行。列表中出现 Microsoft.NETCore.App 8.0.x 后，点「重新检测」。"
+                               Classes="runtime-detail"/>
+                    <ItemsControl x:Name="LinuxSteps">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="agent:LinuxRuntimeInstallStep">
+                                <Border Margin="0,0,0,10" Padding="12" CornerRadius="8" BorderThickness="1"
+                                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                                    <StackPanel Spacing="8">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"
+                                                       VerticalAlignment="Center"/>
+                                            <Button Grid.Column="1" Content="复制" MinWidth="76" Tag="{Binding Command}"
+                                                    Click="OnCopyCommand"/>
+                                        </Grid>
+                                        <TextBox Text="{Binding Command, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                                                 FontFamily="Consolas,Menlo,monospace" AutomationProperties.Name="{Binding Title}"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+                <TextBlock x:Name="FeedbackText" Classes="runtime-detail" AutomationProperties.LiveSetting="Polite"/>
+            </StackPanel>
+        </ScrollViewer>
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,18,0,0">
+            <WrapPanel Orientation="Horizontal">
+                <Button x:Name="InstallButton" Content="下载并安装" Click="OnInstall" Margin="0,0,8,4"/>
+                <Button x:Name="OfficialButton" Content="打开微软下载页" Click="OnOpenOfficial" Margin="0,0,8,4"/>
+                <Button Content="重新检测" Click="OnRecheck" Margin="0,0,8,4"/>
+            </WrapPanel>
+            <Button Grid.Column="1" Content="关闭" Click="OnClose" VerticalAlignment="Top"/>
+        </Grid>
+    </Grid>
+</Window>
