@@ -4,7 +4,7 @@
         <AIIslandVersionStage>stable</AIIslandVersionStage>
         <AIIslandVersionSequence>0</AIIslandVersionSequence>
 
-        <_AIIslandProductVersion>$(AIIslandVersionCore)</_AIIslandProductVersion>
+        <_AIIslandProductVersion>$(AIIslandVersionCore).0</_AIIslandProductVersion>
         <_AIIslandProductVersion Condition="'$(AIIslandVersionStage)' != 'stable'">$(AIIslandVersionCore)-$(AIIslandVersionStage).$(AIIslandVersionSequence)</_AIIslandProductVersion>
         <Version>$(_AIIslandProductVersion)</Version>
         <AssemblyVersion>$(AIIslandVersionCore).0</AssemblyVersion>
@@ -15,10 +15,9 @@
         <_AIIslandStageOffset Condition="'$(AIIslandVersionStage)' == 'alpha'">0</_AIIslandStageOffset>
         <_AIIslandStageOffset Condition="'$(AIIslandVersionStage)' == 'beta'">20000</_AIIslandStageOffset>
         <_AIIslandStageOffset Condition="'$(AIIslandVersionStage)' == 'rc'">40000</_AIIslandStageOffset>
-        <_AIIslandStageOffset Condition="'$(AIIslandVersionStage)' == 'stable'">60000</_AIIslandStageOffset>
         <_AIIslandValidSequence>$([System.Text.RegularExpressions.Regex]::IsMatch('$(AIIslandVersionSequence)', '^([1-9][0-9]{0,3}|1[0-9]{4})$'))</_AIIslandValidSequence>
         <AIIslandManifestVersion Condition="'$(_AIIslandStageOffset)' != '' And '$(_AIIslandValidSequence)' == 'True' And '$(AIIslandVersionStage)' != 'stable'">$(AIIslandVersionCore).$([MSBuild]::Add($(_AIIslandStageOffset), $(AIIslandVersionSequence)))</AIIslandManifestVersion>
-        <AIIslandManifestVersion Condition="'$(AIIslandVersionStage)' == 'stable' And '$(AIIslandVersionSequence)' == '0'">$(AIIslandVersionCore).$(_AIIslandStageOffset)</AIIslandManifestVersion>
+        <AIIslandManifestVersion Condition="'$(AIIslandVersionStage)' == 'stable' And '$(AIIslandVersionSequence)' == '0'">$(AssemblyVersion)</AIIslandManifestVersion>
         <FileVersion>$(AIIslandManifestVersion)</FileVersion>
     </PropertyGroup>
 

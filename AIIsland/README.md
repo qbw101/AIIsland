@@ -4,7 +4,7 @@
 
 **适用环境**　Windows · ClassIsland 2.x · AIIsland `2.0.0.0` 正式版
 
-[安装与上手](#安装与上手) · [岛上助手](#岛上助手) · [考试模式](#考试模式) · [功能展示](#功能展示) · [插件 API](#插件-api) · [更新日志](https://github.com/qbw101/AIIsland/blob/main/CHANGELOG.md)
+[安装与上手](https://github.com/qbw101/AIIsland/blob/main/README.md#安装与上手) · [岛上助手](https://github.com/qbw101/AIIsland/blob/main/README.md#岛上助手) · [考试模式](https://github.com/qbw101/AIIsland/blob/main/README.md#考试模式) · [功能展示](https://github.com/qbw101/AIIsland/blob/main/README.md#功能展示) · [插件 API](https://github.com/qbw101/AIIsland/blob/main/README.md#插件-api) · [更新日志](https://github.com/qbw101/AIIsland/blob/main/CHANGELOG.md)
 
 ## 关于名称
 
@@ -17,7 +17,7 @@
 
 ## 安装与上手
 
-1. 在「ClassIsland 设置 → 插件 → 插件市场」搜索 **AIIsland**，选择与宿主兼容的版本。如果已取得 `.cipx` 安装包，可从「插件 → 更多选项 → 从本地安装」选择文件。安装或更新后重启 ClassIsland。[ClassIsland 插件安装说明](https://docs.classisland.tech/app/plugin.html)
+1. 在「ClassIsland 设置 → 插件 → 插件市场」搜索 **AIIsland**，选择与宿主兼容的版本。如果已取得 `.cipx` 安装包，可从「插件 → 更多选项 → 从本地安装」选择文件。安装或更新后重启 ClassIsland。
 2. 首次安装时，跟随 AIIsland 欢迎向导配置模型接口。可选择「仅 Agent」或「全量功能」。首次完成设置后，如果尚未打开过 Agent 欢迎向导，会询问是否打开。已有 AIIsland 配置的用户升级后，在 ClassIsland 课表主界面显示时会自动打开尚未看过的 Agent 欢迎向导。
 3. 在向导的使用前检查中查看「✓ 已完成」和「○ 未完成」。检查项包括模型连接、Agent 后端、联网搜索、网页读取、读图能力、课表、组件、外部插件授权、语音和快捷键。可在这一页按需开启默认关闭的「桌面悬浮按钮」。手动测试会弹出 Toast 提示，后续页面可查看或练习快捷键。
 4. 在组件库添加「AIIsland 岛上助手」，按 `Ctrl+Alt+A` 打开聊天窗口。可以先问「我下一节是什么课？」。
@@ -198,7 +198,7 @@ AI 请求失败时会显示具体原因，例如密钥无效、超时或限流�
 | [System.Diagnostics.EventLog](https://github.com/dotnet/runtime) | 8.0.1 | MIT |
 | [Markdig](https://github.com/xoofx/markdig) | 0.43.0 | BSD-2-Clause |
 | [PdfPig](https://github.com/UglyToad/PdfPig) | 0.1.16 | Apache-2.0 |
-| [Microsoft.Web.WebView2](https://aka.ms/webview) | 1.0.3650.58 | 见包内许可 |
+| Microsoft.Web.WebView2 | 1.0.3650.58 | 见包内许可 |
 
 可在「AIIsland 设置 → 更多选项 → 开源库与许可」查看直接和间接依赖的版本、来源与包内许可，支持按库名和许可证搜索。
 

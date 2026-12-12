@@ -4,7 +4,7 @@
 
 **适用环境**　Windows · ClassIsland 2.x · AIIsland `2.0.0.0` 正式版
 
-[安装与上手](#安装与上手) · [岛上助手](#岛上助手) · [考试模式](#考试模式) · [功能展示](#功能展示) · [插件 API](#插件-api) · [更新日志](CHANGELOG.md)
+[安装与上手](https://github.com/qbw101/AIIsland/blob/main/README.md#安装与上手) · [岛上助手](https://github.com/qbw101/AIIsland/blob/main/README.md#岛上助手) · [考试模式](https://github.com/qbw101/AIIsland/blob/main/README.md#考试模式) · [功能展示](https://github.com/qbw101/AIIsland/blob/main/README.md#功能展示) · [插件 API](https://github.com/qbw101/AIIsland/blob/main/README.md#插件-api) · [更新日志](https://github.com/qbw101/AIIsland/blob/main/CHANGELOG.md)
 
 ## 关于名称
 
@@ -17,7 +17,7 @@
 
 ## 安装与上手
 
-1. 在「ClassIsland 设置 → 插件 → 插件市场」搜索 **AIIsland**，选择与宿主兼容的版本。如果已取得 `.cipx` 安装包，可从「插件 → 更多选项 → 从本地安装」选择文件。安装或更新后重启 ClassIsland。[ClassIsland 插件安装说明](https://docs.classisland.tech/app/plugin.html)
+1. 在「ClassIsland 设置 → 插件 → 插件市场」搜索 **AIIsland**，选择与宿主兼容的版本。如果已取得 `.cipx` 安装包，可从「插件 → 更多选项 → 从本地安装」选择文件。安装或更新后重启 ClassIsland。
 2. 首次安装时，跟随 AIIsland 欢迎向导配置模型接口。可选择「仅 Agent」或「全量功能」。首次完成设置后，如果尚未打开过 Agent 欢迎向导，会询问是否打开。已有 AIIsland 配置的用户升级后，在 ClassIsland 课表主界面显示时会自动打开尚未看过的 Agent 欢迎向导。
 3. 在向导的使用前检查中查看「✓ 已完成」和「○ 未完成」。检查项包括模型连接、Agent 后端、联网搜索、网页读取、读图能力、课表、组件、外部插件授权、语音和快捷键。可在这一页按需开启默认关闭的「桌面悬浮按钮」。手动测试会弹出 Toast 提示，后续页面可查看或练习快捷键。
 4. 在组件库添加「AIIsland 岛上助手」，按 `Ctrl+Alt+A` 打开聊天窗口。可以先问「我下一节是什么课？」。
@@ -111,7 +111,7 @@ AI 请求失败时会显示具体原因，例如密钥无效、超时或限流�
 ### 匿名遥测与数据
 
 - 「AIIsland 设置 → 更多选项 → 诊断与遥测」可分别管理「匿名遥测」与「崩溃时附带日志」。遥测默认开启，用于统计运行状态、收集错误和崩溃信息。
-- 运行诊断包括版本、系统语言、异常类型和堆栈。崩溃日志可能含有本机文本，可单独关闭附带日志。关闭遥测后会停止遥测连接。[遥测说明](TELEMETRY.md)
+- 运行诊断包括版本、系统语言、异常类型和堆栈。崩溃日志可能含有本机文本，可单独关闭附带日志。关闭遥测后会停止遥测连接。[遥测说明](https://github.com/qbw101/AIIsland/blob/main/TELEMETRY.md)
 - 录音在本机转写。默认开启的「AI 整理识别文字」会在你确认发送前把转写文字交给当前模型整理，可在 Agent 设置关闭。
 - 添加附件时在本机读取，发送消息时才向当前模型接口提交提取的文字或原始图片。会话默认保存在插件配置目录，可关闭历史保存。
 
@@ -163,7 +163,7 @@ AI 请求失败时会显示具体原因，例如密钥无效、超时或限流�
 
 ## 插件 API
 
-其他 ClassIsland 插件可调用 AIIsland 的公开 API。接口用法和完整类型见随插件分发的文档。[插件 API 文档](PLUGIN-API.md)
+其他 ClassIsland 插件可调用 AIIsland 的公开 API。接口用法和完整类型见随插件分发的文档。[插件 API 文档](https://github.com/qbw101/AIIsland/blob/main/PLUGIN-API.md)
 
 | 能力 | 接口与字段 |
 | --- | --- |
@@ -185,7 +185,7 @@ AI 请求失败时会显示具体原因，例如密钥无效、超时或限流�
 
 ![甘雨插画](https://image.qbwnas.top/openlist/d/%E5%9B%BE%E5%BA%8A/ganyu1.png?sign=XT0Dolm9YWKTcRjMosh337Nr5JqozRG27SbPMpxE2-4%3D%3A0)
 
-持续完善岛上助手和校园功能的使用体验。预发布版本、近期改动与下一轮计划见更新日志。[更新日志](CHANGELOG.md)
+持续完善岛上助手和校园功能的使用体验。预发布版本、近期改动与下一轮计划见更新日志。[更新日志](https://github.com/qbw101/AIIsland/blob/main/CHANGELOG.md)
 
 ## 依赖
 
@@ -198,7 +198,7 @@ AI 请求失败时会显示具体原因，例如密钥无效、超时或限流�
 | [System.Diagnostics.EventLog](https://github.com/dotnet/runtime) | 8.0.1 | MIT |
 | [Markdig](https://github.com/xoofx/markdig) | 0.43.0 | BSD-2-Clause |
 | [PdfPig](https://github.com/UglyToad/PdfPig) | 0.1.16 | Apache-2.0 |
-| [Microsoft.Web.WebView2](https://aka.ms/webview) | 1.0.3650.58 | 见包内许可 |
+| Microsoft.Web.WebView2 | 1.0.3650.58 | 见包内许可 |
 
 可在「AIIsland 设置 → 更多选项 → 开源库与许可」查看直接和间接依赖的版本、来源与包内许可，支持按库名和许可证搜索。
 
@@ -218,6 +218,6 @@ dotnet restore ClassIsland.AISmartClass/ClassIsland.AISmartClass.csproj
 ./scripts/Update-OpenSourceNotices.ps1 -Check
 ```
 
-项目使用 GNU GPL v3，第三方库适用各自的许可。感谢鸿蒙图标资源与 Fluent UI System Icons。[项目许可证](LICENSE)
+项目使用 GNU GPL v3，第三方库适用各自的许可。感谢鸿蒙图标资源与 Fluent UI System Icons。[项目许可证](https://github.com/qbw101/AIIsland/blob/main/LICENSE)
 
 > 本插件代码由 AI 辅助生成，作者负责需求设计、调试验证与发布。
