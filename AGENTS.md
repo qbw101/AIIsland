@@ -10,7 +10,7 @@
 
 - 使用 `MAJOR.MINOR.PATCH-阶段.序号`。破坏公开 API 兼容性时升主版本，兼容地添加功能时升次版本，兼容地修复缺陷时升修订号。已发布版本的内容和标签保持原样。确定新一轮的目标正式版时，先选好三段核心号，再从预发布阶段开始。[SemVer 2.0.0](https://semver.org/lang/zh-CN/spec/v2.0.0.html)
 - AIIsland 使用 `alpha` 表示开发测试，`beta` 表示扩大测试，`rc` 表示发布候选。经确认进入下一阶段时，把 `AIIslandVersionStage` 改为目标阶段，序号从 `1` 起。经用户批准发布正式版时使用 `stable` 和序号 `0`，产品版本显示为 `MAJOR.MINOR.PATCH.0`。发布后继续开发时先选下一个目标核心号。
-- 对外发布测试包时，Git 标签为 `vMAJOR.MINOR.PATCH-阶段.序号`，GitHub Release 标记为预发布，发到测试渠道。正式版的插件显示版本、清单版本、Git 标签和 GitHub Release 标签统一使用 `MAJOR.MINOR.PATCH.0`。ClassIsland 插件市场只应匹配末段为 `0` 的正式版标签。下一次提交的目标版本为 `2.0.1.0`。本地代码交付和提版本不触发发布。[GitHub Release 说明](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
+- 对外发布测试包时，Git 标签为 `vMAJOR.MINOR.PATCH-阶段.序号`，GitHub Release 标记为预发布，发到测试渠道。正式版的插件显示版本、包内清单版本、Git 标签和 GitHub Release 标签统一使用 `MAJOR.MINOR.PATCH.0`。ClassIsland 插件市场只应匹配末段为 `0` 的正式版标签，版本由 Release 标签自动生成。除非有特殊需要，市场索引清单省略 `version`。本地代码交付和提版本不触发发布。[GitHub Release 说明](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
 
 ## ClassIsland 兼容版本
 

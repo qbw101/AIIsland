@@ -2,7 +2,7 @@
 
 为你的校园课表注入 AI 智能 ✨ AIIsland 是 ClassIsland 插件，提供校园提醒、学习组件、考试模式和岛上助手。[ClassIsland 项目](https://github.com/ClassIsland/ClassIsland)
 
-**适用环境**　Windows · ClassIsland 2.x · AIIsland `2.0.0.0` 正式版
+**适用环境**　Windows · ClassIsland 2.x · AIIsland `2.0.1.0` 正式版
 
 [安装与上手](https://github.com/qbw101/AIIsland/blob/main/README.md#安装与上手) · [岛上助手](https://github.com/qbw101/AIIsland/blob/main/README.md#岛上助手) · [考试模式](https://github.com/qbw101/AIIsland/blob/main/README.md#考试模式) · [功能展示](https://github.com/qbw101/AIIsland/blob/main/README.md#功能展示) · [插件 API](https://github.com/qbw101/AIIsland/blob/main/README.md#插件-api) · [更新日志](https://github.com/qbw101/AIIsland/blob/main/CHANGELOG.md)
 

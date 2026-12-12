@@ -1,6 +1,6 @@
 <Project>
     <PropertyGroup>
-        <AIIslandVersionCore>2.0.0</AIIslandVersionCore>
+        <AIIslandVersionCore>2.0.1</AIIslandVersionCore>
         <AIIslandVersionStage>stable</AIIslandVersionStage>
         <AIIslandVersionSequence>0</AIIslandVersionSequence>
 
